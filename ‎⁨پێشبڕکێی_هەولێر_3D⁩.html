@@ -1,0 +1,2303 @@
+<!DOCTYPE html>
+<html lang="ckb" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>پێشبڕکێی هەولێر 3D - HDR</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js r128 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Kurdish-friendly Google Font: Vazirmatn -->
+    <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: #1e3a5f;
+            font-family: 'Vazirmatn', sans-serif;
+            touch-action: none;
+        }
+        #game-container {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+        canvas {
+            display: block;
+            width: 100% !important;
+            height: 100% !important;
+        }
+        .glass {
+            background: rgba(15, 23, 42, 0.62);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+        }
+        .glass-warm {
+            background: rgba(255, 248, 231, 0.16);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 215, 130, 0.35);
+        }
+        .btn-gold {
+            background: linear-gradient(135deg, #f59e0b 0%, #ea580c 100%);
+            box-shadow: 0 8px 24px rgba(234, 88, 12, 0.45), inset 0 2px 0 rgba(255, 255, 255, 0.35);
+            transition: transform 0.12s ease, filter 0.12s ease;
+        }
+        .btn-gold:active {
+            transform: scale(0.95);
+            filter: brightness(1.08);
+        }
+        .card-select {
+            background: rgba(15, 23, 42, 0.56);
+            border: 2px solid rgba(255, 255, 255, 0.15);
+            transition: all 0.15s ease;
+        }
+        .card-select.selected {
+            background: rgba(245, 158, 11, 0.28);
+            border-color: #fbbf24;
+            box-shadow: 0 0 18px rgba(251, 191, 36, 0.35);
+        }
+        .touch-btn {
+            background: rgba(15, 23, 42, 0.55);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border: 2px solid rgba(255, 255, 255, 0.32);
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+            transition: transform 0.08s ease, background 0.1s ease;
+        }
+        .touch-btn.active, .touch-btn:active {
+            transform: scale(0.92);
+            background: rgba(245, 158, 11, 0.55);
+            border-color: #fde68a;
+        }
+        .nitro-btn {
+            background: radial-gradient(circle at 30% 30%, rgba(56, 189, 248, 0.55), rgba(29, 78, 216, 0.72));
+            border: none;
+            box-shadow: 0 0 24px rgba(56, 189, 248, 0.45);
+        }
+        .nitro-btn.ready {
+            box-shadow: 0 0 28px rgba(56, 189, 248, 0.8), inset 0 0 14px rgba(255,255,255,0.4);
+        }
+        .nitro-btn.cooling {
+            background: radial-gradient(circle at 30% 30%, rgba(30, 41, 59, 0.82), rgba(15, 23, 42, 0.92));
+            box-shadow: none;
+        }
+        .brake-btn {
+            background: rgba(220, 38, 38, 0.42);
+            border-color: rgba(252, 165, 165, 0.72);
+        }
+        .brake-btn.active, .brake-btn:active {
+            background: rgba(239, 68, 68, 0.85);
+        }
+        #hit-flash {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 6;
+            background: radial-gradient(circle, transparent 40%, rgba(239, 68, 68, 0.65) 100%);
+            opacity: 0;
+            transition: opacity 0.15s ease;
+        }
+        #hit-flash.show { opacity: 1; }
+        #speed-vignette {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 5;
+            background: radial-gradient(circle, transparent 46%, rgba(56, 189, 248, 0.34) 100%);
+            opacity: 0;
+            transition: opacity 0.2s ease;
+        }
+        #speed-vignette.show { opacity: 1; }
+        .safe-top { padding-top: max(0.75rem, env(safe-area-inset-top)); }
+        .safe-bottom { padding-bottom: max(1rem, env(safe-area-inset-bottom)); }
+        .title-shadow {
+            text-shadow: 0 4px 22px rgba(0, 0, 0, 0.6), 0 0 32px rgba(251, 191, 36, 0.5);
+        }
+        @keyframes pulse-ring {
+            0% { transform: scale(0.95); opacity: 0.7; }
+            50% { transform: scale(1.06); opacity: 1; }
+            100% { transform: scale(0.95); opacity: 0.7; }
+        }
+        .spinner {
+            border: 3px solid rgba(255,255,255,0.2);
+            border-top-color: #fbbf24;
+            border-radius: 9999px;
+            width: 28px;
+            height: 28px;
+            animation: spin 0.8s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+    </style>
+</head>
+<body class="text-white">
+
+    <!-- 3D Canvas Container -->
+    <div id="game-container"></div>
+
+    <!-- Visual Feedback Overlays -->
+    <div id="speed-vignette"></div>
+    <div id="hit-flash"></div>
+
+    <!-- HUD (During Gameplay) -->
+    <div id="hud" class="hidden fixed inset-0 z-10 pointer-events-none flex flex-col justify-between safe-top safe-bottom px-3 sm:px-6">
+        <!-- Top Bar -->
+        <div class="flex items-start justify-between gap-2 w-full">
+            <!-- Lives (3 Chances) & Position -->
+            <div class="glass rounded-2xl px-3.5 py-2 sm:px-4 sm:py-2.5 flex flex-col gap-1">
+                <div class="flex items-center gap-1.5">
+                    <span class="text-[11px] sm:text-xs text-amber-200 font-bold">چانس:</span>
+                    <div id="hud-hearts" class="flex items-center gap-1 text-lg sm:text-xl leading-none">
+                        <span>❤️</span><span>❤️</span><span>❤️</span>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2 text-xs sm:text-sm font-bold">
+                    <span class="text-sky-300">پلە: <span id="hud-pos" class="text-white font-black">١ەم</span></span>
+                    <span class="text-white/40">|</span>
+                    <span id="hud-mode" class="text-amber-300 text-[11px] sm:text-xs">1v1</span>
+                </div>
+            </div>
+
+            <!-- Distance Progress & Team / Boost Status -->
+            <div class="glass rounded-2xl px-3.5 py-2 sm:px-5 sm:py-2.5 flex flex-col items-center min-w-[155px] sm:min-w-[240px]">
+                <div class="flex items-baseline gap-1.5 text-xs sm:text-sm font-extrabold">
+                    <span id="hud-dist" class="text-amber-300">0</span>
+                    <span class="text-white/70">/ 10,000 م</span>
+                    <span id="hud-pct" class="text-[10px] sm:text-xs text-sky-300 font-bold">(0%)</span>
+                </div>
+                <div class="w-full h-2.5 bg-black/50 rounded-full overflow-hidden mt-1 border border-white/20">
+                    <div id="hud-progress" class="h-full bg-gradient-to-l from-amber-400 via-orange-400 to-sky-400 transition-all duration-100" style="width: 0%;"></div>
+                </div>
+                <div id="hud-boost-label" class="text-[10px] sm:text-xs text-cyan-300 font-bold mt-1">
+                    بووست ئامادەیە!
+                </div>
+            </div>
+
+            <!-- Speedometer & Mute -->
+            <div class="flex items-start gap-2">
+                <div class="glass rounded-2xl px-3 py-2 sm:px-4 sm:py-2.5 flex flex-col items-center">
+                    <div class="flex items-baseline gap-1">
+                        <span id="hud-speed" class="text-xl sm:text-3xl font-black text-sky-300 leading-none">0</span>
+                        <span class="text-[10px] sm:text-xs text-white/80 font-bold">کم/س</span>
+                    </div>
+                    <!-- 4s Linear Boost Bar -->
+                    <div class="w-16 sm:w-24 h-2 bg-black/50 rounded-full overflow-hidden mt-1.5 border border-white/20">
+                        <div id="hud-nitro" class="h-full bg-gradient-to-l from-cyan-300 to-blue-500 transition-all duration-75" style="width: 100%;"></div>
+                    </div>
+                </div>
+                <button id="music-btn" class="pointer-events-auto glass rounded-2xl p-2.5 sm:p-3 text-amber-300 hover:bg-white/15 active:scale-95 transition flex items-center gap-1" aria-label="ڕادیۆی کوردی" title="گۆڕینی گۆرانی کوردی">
+                    <span class="text-base sm:text-lg leading-none">🎵</span>
+                    <span id="music-label" class="hidden sm:inline text-[11px] font-bold max-w-[90px] truncate">هەڵپەڕکێ</span>
+                </button>
+                <button id="mute-btn" class="pointer-events-auto glass rounded-2xl p-2.5 sm:p-3 text-white hover:bg-white/15 active:scale-95 transition" aria-label="دەنگ">
+                    <svg id="icon-sound-on" class="w-5 h-5 sm:w-6 sm:h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                        <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                        <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+                    </svg>
+                    <svg id="icon-sound-off" class="w-5 h-5 sm:w-6 sm:h-6 hidden text-red-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                        <line x1="23" y1="9" x2="17" y2="15"></line>
+                        <line x1="17" y1="9" x2="23" y2="15"></line>
+                    </svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- Bottom Touch Controls (RTL: Steering on Right, Brake & 4s Boost Ring on Left) -->
+        <div class="flex items-end justify-between w-full pb-2 sm:pb-3 pointer-events-none">
+            <!-- Steering Buttons -->
+            <div class="flex gap-3 pointer-events-auto">
+                <button id="btn-right" class="touch-btn w-16 h-16 sm:w-20 sm:h-20 rounded-2xl flex items-center justify-center text-white" aria-label="بۆ ڕاست">
+                    <svg class="w-9 h-9 sm:w-11 sm:h-11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="9 18 15 12 9 6"></polyline>
+                    </svg>
+                </button>
+                <button id="btn-left" class="touch-btn w-16 h-16 sm:w-20 sm:h-20 rounded-2xl flex items-center justify-center text-white" aria-label="بۆ چەپ">
+                    <svg class="w-9 h-9 sm:w-11 sm:h-11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="15 18 9 12 15 6"></polyline>
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Brake & 4-Second Circular Boost Button -->
+            <div class="flex items-center gap-3 pointer-events-auto">
+                <button id="btn-brake" class="touch-btn brake-btn w-14 h-14 sm:w-16 sm:h-16 rounded-2xl flex flex-col items-center justify-center text-xs font-bold text-red-100" aria-label="برێک">
+                    <span>برێک</span>
+                </button>
+                <div class="relative w-20 h-20 sm:w-24 sm:h-24 flex items-center justify-center">
+                    <!-- Circular SVG Progress Ring (4s recharge) -->
+                    <svg class="absolute inset-0 w-full h-full -rotate-90 pointer-events-none" viewBox="0 0 100 100">
+                        <circle cx="50" cy="50" r="44" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="6" />
+                        <circle id="boost-ring" cx="50" cy="50" r="44" fill="none" stroke="#38bdf8" stroke-width="6" stroke-linecap="round" stroke-dasharray="276.46" stroke-dashoffset="0" />
+                    </svg>
+                    <button id="btn-nitro" class="touch-btn nitro-btn ready w-[68px] h-[68px] sm:w-[82px] sm:h-[82px] rounded-full flex flex-col items-center justify-center font-extrabold text-sky-50" aria-label="بووست">
+                        <svg class="w-5 h-5 sm:w-6 sm:h-6 mb-0.5" viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M13 2L3 14h7l-1 8 10-12h-7l1-8z"/>
+                        </svg>
+                        <span id="boost-btn-text" class="text-[11px] sm:text-xs font-black">بووست</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Menu Screen -->
+    <div id="menu-screen" class="fixed inset-0 z-20 flex flex-col items-center justify-center px-4 py-6 overflow-y-auto bg-gradient-to-b from-slate-900/35 via-slate-900/45 to-slate-950/80 backdrop-blur-[2px]">
+        <div class="w-full max-w-2xl text-center">
+            <div class="inline-flex items-center gap-2 px-4 py-1 rounded-full glass-warm text-amber-200 text-xs sm:text-sm font-bold mb-2">
+                <span>HDR 3D</span>
+                <span>•</span>
+                <span>ئاسمانی هەولێر</span>
+                <span>•</span>
+                <span>ئۆنلاین</span>
+            </div>
+            <h1 class="text-4xl sm:text-6xl font-black text-white title-shadow mb-2">
+                پێشبڕکێی هەولێر <span class="text-amber-400">3D</span>
+            </h1>
+            <p class="text-xs sm:text-sm text-white/85 mb-5">
+                سێ چانست هەیە (❤️❤️❤️) — بووستی ٤ چرکەیی — لەگەڵ هاوڕێکانت بە ئۆنلاین یاری بکە!
+            </p>
+
+            <!-- Mode Selection -->
+            <div class="glass rounded-3xl p-4 sm:p-5 mb-4 text-right">
+                <h2 class="text-sm sm:text-base font-extrabold text-amber-300 mb-3 flex items-center gap-2">
+                    <span>🏁</span> شێوازی پێشبڕکێ هەڵبژێرە
+                </h2>
+                <div class="grid grid-cols-3 gap-2 sm:gap-3" id="mode-grid">
+                    <button type="button" data-mode="1v1" class="card-select selected rounded-2xl p-2.5 sm:p-3 text-center cursor-pointer">
+                        <div class="text-base sm:text-lg font-black text-white">١ بەرامبەر ١</div>
+                        <div class="text-[11px] sm:text-xs text-amber-200/90 mt-0.5">(1v1) تاکەکەسی</div>
+                    </button>
+                    <button type="button" data-mode="2v2" class="card-select rounded-2xl p-2.5 sm:p-3 text-center cursor-pointer">
+                        <div class="text-base sm:text-lg font-black text-white">٢ بەرامبەر ٢</div>
+                        <div class="text-[11px] sm:text-xs text-sky-200/90 mt-0.5">(2v2) تیمی دوو کەسی</div>
+                    </button>
+                    <button type="button" data-mode="3v3" class="card-select rounded-2xl p-2.5 sm:p-3 text-center cursor-pointer">
+                        <div class="text-base sm:text-lg font-black text-white">٣ بەرامبەر ٣</div>
+                        <div class="text-[11px] sm:text-xs text-emerald-200/90 mt-0.5">(3v3) تیمی سێ کەسی</div>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Car Selection -->
+            <div class="glass rounded-3xl p-4 sm:p-5 mb-4 text-right">
+                <h2 class="text-sm sm:text-base font-extrabold text-amber-300 mb-3 flex items-center gap-2">
+                    <span>🚗</span> سەیارە کوردییەکەت هەڵبژێرە
+                </h2>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3" id="car-grid">
+                    <button type="button" data-car="hilux" class="card-select selected rounded-2xl p-3 text-center cursor-pointer">
+                        <div class="text-2xl mb-1">🛻</div>
+                        <div class="text-xs sm:text-sm font-extrabold text-white">تۆیۆتا هایلۆکس</div>
+                        <div class="text-[11px] text-white/70">(پیکاپ)</div>
+                    </button>
+                    <button type="button" data-car="landcruiser" class="card-select rounded-2xl p-3 text-center cursor-pointer">
+                        <div class="text-2xl mb-1">🚙</div>
+                        <div class="text-xs sm:text-sm font-extrabold text-white">لاند کرۆزەر</div>
+                        <div class="text-[11px] text-white/70">(وەنیۆز)</div>
+                    </button>
+                    <button type="button" data-car="corolla" class="card-select rounded-2xl p-3 text-center cursor-pointer">
+                        <div class="text-2xl mb-1">🚗</div>
+                        <div class="text-xs sm:text-sm font-extrabold text-white">تۆیۆتا کۆرۆلا</div>
+                        <div class="text-[11px] text-white/70">(سێدان)</div>
+                    </button>
+                    <button type="button" data-car="bmw" class="card-select rounded-2xl p-3 text-center cursor-pointer">
+                        <div class="text-2xl mb-1">🏎️</div>
+                        <div class="text-xs sm:text-sm font-extrabold text-white">بی ئێم دەبلیو</div>
+                        <div class="text-[11px] text-white/70">(سپۆرت)</div>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Room Code & Play Online Button -->
+            <div class="flex flex-col sm:flex-row items-center justify-center gap-2.5">
+                <input id="room-input" type="text" maxlength="8" placeholder="کۆدی ژوور (ئارەزوومەندانە)" class="w-full sm:w-56 bg-black/45 border border-white/25 rounded-2xl px-4 py-3 text-sm font-bold text-center text-white uppercase focus:outline-none focus:border-amber-400" />
+                <button id="play-btn" class="btn-gold w-full sm:w-auto text-base sm:text-lg font-black text-white px-8 py-3 rounded-2xl cursor-pointer">
+                    چوونە ژووری ئۆنلاین 🚀
+                </button>
+            </div>
+            <div class="mt-3 flex justify-center gap-2 flex-wrap">
+                <button id="open-friends-btn" class="glass hover:bg-white/15 border border-sky-400/40 text-sky-200 font-bold text-sm sm:text-base px-5 py-2.5 rounded-2xl flex items-center gap-2 cursor-pointer transition">
+                    <span>👥</span>
+                    <span>هاوڕێکان</span>
+                    <span id="friends-badge" class="hidden bg-rose-500 text-white text-[10px] font-black px-2 py-0.5 rounded-full">0</span>
+                </button>
+                <button id="open-top-btn" class="glass hover:bg-white/15 border border-amber-400/40 text-amber-200 font-bold text-sm sm:text-base px-5 py-2.5 rounded-2xl flex items-center gap-2 cursor-pointer transition">
+                    <span>🏆</span>
+                    <span>باشترینەکان (Top)</span>
+                </button>
+                <button id="open-auth-btn" class="glass hover:bg-white/15 border border-emerald-400/40 text-emerald-200 font-bold text-sm sm:text-base px-5 py-2.5 rounded-2xl flex items-center gap-2 cursor-pointer transition">
+                    <span>👤</span>
+                    <span id="auth-btn-label">چوونەژوورەوە</span>
+                </button>
+            </div>
+            <!-- Player Profile Strip -->
+            <div id="profile-strip" class="hidden mt-3 glass rounded-2xl px-4 py-2 max-w-md mx-auto flex items-center justify-between text-xs sm:text-sm border border-emerald-400/30">
+                <div class="flex items-center gap-2">
+                    <span class="text-emerald-300 font-black" id="profile-name">یاریکەر</span>
+                    <span class="text-white/50">|</span>
+                    <span class="text-amber-300 font-bold">بردنەوە: <span id="profile-wins">0</span></span>
+                </div>
+                <button id="logout-btn" class="text-[11px] text-rose-300 hover:underline font-bold cursor-pointer">چوونەدەرەوە</button>
+            </div>
+
+            <div class="mt-4 text-[11px] sm:text-xs text-white/75 flex flex-wrap justify-center gap-x-4 gap-y-1">
+                <span>کۆمپیوتەر: A/D یان تیرەکان • Space/Shift بووست • S برێک</span>
+                <span>مۆبایل: دوگمەکانی سەر شاشە</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Friends Modal -->
+    <div id="friends-screen" class="hidden fixed inset-0 z-30 flex items-center justify-center px-4 bg-slate-950/80 backdrop-blur-md">
+        <div class="glass rounded-3xl p-5 sm:p-6 max-w-md w-full text-right border border-sky-400/35 shadow-2xl max-h-[90vh] flex flex-col">
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-xl sm:text-2xl font-black text-sky-300 flex items-center gap-2">
+                    <span>👥</span> هاوڕێکانم
+                </h2>
+                <button id="close-friends-btn" class="text-white/70 hover:text-white bg-white/10 hover:bg-white/20 rounded-xl px-3 py-1.5 text-sm font-bold cursor-pointer">✕</button>
+            </div>
+
+            <!-- My Player Code -->
+            <div class="bg-black/40 rounded-2xl p-3 mb-4 border border-white/15">
+                <div class="text-[11px] text-white/60 mb-1">کۆدی تایبەتی تۆ (بۆ هاوڕێکانتی بنێرە تا Addـت بکەن)</div>
+                <div class="flex items-center justify-between gap-2">
+                    <span id="my-friend-code" class="text-lg font-black tracking-widest text-amber-300">------</span>
+                    <button id="copy-my-code-btn" class="text-xs bg-sky-500/25 hover:bg-sky-500/40 border border-sky-400/40 px-3 py-1.5 rounded-xl text-sky-200 font-bold cursor-pointer">کۆپی</button>
+                </div>
+            </div>
+
+            <!-- Add Friend Input -->
+            <div class="mb-4">
+                <label class="block text-xs text-white/80 font-bold mb-1.5">زیادکردنی هاوڕێ بە کۆد (Add Friend):</label>
+                <div class="flex gap-2">
+                    <input id="add-friend-input" type="text" maxlength="10" placeholder="کۆدی هاوڕێکەت بنووسە..." class="flex-1 bg-black/40 border border-white/20 rounded-xl px-3 py-2 text-sm font-bold text-white uppercase focus:outline-none focus:border-sky-400" />
+                    <button id="add-friend-btn" class="btn-gold text-sm font-black text-white px-4 py-2 rounded-xl cursor-pointer whitespace-nowrap">زیادکردن +</button>
+                </div>
+                <div id="friend-msg" class="text-[11px] text-emerald-300 h-4 mt-1"></div>
+            </div>
+
+            <!-- Friends List -->
+            <div class="flex-1 overflow-y-auto space-y-2 pr-1" id="friends-list">
+                <div class="text-center text-xs text-white/50 py-6">هێشتا هیچ هاوڕێیەکت زیاد نەکردووە.</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Login / Sign Up Modal -->
+    <div id="auth-screen" class="hidden fixed inset-0 z-30 flex items-center justify-center px-4 bg-slate-950/80 backdrop-blur-md">
+        <div class="glass rounded-3xl p-5 sm:p-6 max-w-md w-full text-right border border-emerald-400/35 shadow-2xl">
+            <div class="flex items-center justify-between mb-4">
+                <h2 id="auth-modal-title" class="text-xl sm:text-2xl font-black text-emerald-300 flex items-center gap-2">
+                    <span>👤</span> چوونەژوورەوە (Login)
+                </h2>
+                <button id="close-auth-btn" class="text-white/70 hover:text-white bg-white/10 hover:bg-white/20 rounded-xl px-3 py-1.5 text-sm font-bold cursor-pointer">✕</button>
+            </div>
+            <div class="flex gap-2 mb-4 bg-black/35 p-1 rounded-2xl">
+                <button id="tab-login" type="button" class="flex-1 py-2 rounded-xl text-xs sm:text-sm font-black bg-emerald-500/30 text-emerald-200 border border-emerald-400/40 cursor-pointer">چوونەژوورەوە</button>
+                <button id="tab-signup" type="button" class="flex-1 py-2 rounded-xl text-xs sm:text-sm font-bold text-white/70 cursor-pointer">خۆتۆمارکردن (Sign Up)</button>
+            </div>
+            <form id="auth-form" class="space-y-3">
+                <div id="auth-name-wrap" class="hidden">
+                    <label class="block text-xs text-white/80 font-bold mb-1">ناوی یاریکەر:</label>
+                    <input id="auth-name" type="text" maxlength="20" placeholder="بۆ نموونە: ئارام هەولێری" class="w-full bg-black/40 border border-white/20 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-400" />
+                </div>
+                <div>
+                    <label class="block text-xs text-white/80 font-bold mb-1">ئیمەیڵ (Email):</label>
+                    <input id="auth-email" type="email" required placeholder="name@example.com" class="w-full bg-black/40 border border-white/20 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-400" dir="ltr" />
+                </div>
+                <div>
+                    <label class="block text-xs text-white/80 font-bold mb-1">وشەی نهێنی (Password):</label>
+                    <input id="auth-password" type="password" required minlength="6" placeholder="••••••••" class="w-full bg-black/40 border border-white/20 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-400" dir="ltr" />
+                </div>
+                <div id="auth-error" class="text-[11px] text-rose-400 min-h-[1rem]"></div>
+                <button id="auth-submit-btn" type="submit" class="btn-gold w-full text-base font-black text-white py-3 rounded-2xl cursor-pointer">چوونەژوورەوە</button>
+            </form>
+            <div class="flex items-center gap-2 my-3">
+                <div class="flex-1 h-px bg-white/15"></div>
+                <span class="text-[11px] text-white/50">یان</span>
+                <div class="flex-1 h-px bg-white/15"></div>
+            </div>
+            <button id="google-login-btn" type="button" class="w-full bg-white hover:bg-slate-100 text-slate-900 font-bold text-sm py-2.5 px-4 rounded-2xl flex items-center justify-center gap-2 cursor-pointer transition shadow">
+                <svg class="w-5 h-5" viewBox="0 0 24 24">
+                    <path fill="#EA4335" d="M12 5c1.6 0 3 .6 4.1 1.6l3-3C17.2 1.8 14.8 1 12 1 7.4 1 3.5 3.6 1.6 7.4l3.6 2.8C6 7.2 8.8 5 12 5z"/>
+                    <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.8-2.4 3.6l3.7 2.9c2.2-2 3.7-5 3.7-8.7z"/>
+                    <path fill="#FBBC05" d="M5.2 14.8c-.2-.8-.4-1.8-.4-2.8s.2-2 .4-2.8L1.6 6.4C.6 8.1 0 10 0 12s.6 3.9 1.6 5.6l3.6-2.8z"/>
+                    <path fill="#34A853" d="M12 23c3.2 0 6-1.1 8-2.9l-3.7-2.9c-1.1.7-2.5 1.2-4.3 1.2-3.2 0-6-2.2-6.8-5.1L1.6 16.1C3.5 20 7.4 23 12 23z"/>
+                </svg>
+                <span>چوونەژوورەوە بە Gmail (Google)</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Top Leaderboard Modal -->
+    <div id="top-screen" class="hidden fixed inset-0 z-30 flex items-center justify-center px-4 bg-slate-950/80 backdrop-blur-md">
+        <div class="glass rounded-3xl p-5 sm:p-6 max-w-md w-full text-right border border-amber-400/35 shadow-2xl max-h-[85vh] flex flex-col">
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-xl sm:text-2xl font-black text-amber-300 flex items-center gap-2">
+                    <span>🏆</span> باشترین یاریکەران (Top)
+                </h2>
+                <button id="close-top-btn" class="text-white/70 hover:text-white bg-white/10 hover:bg-white/20 rounded-xl px-3 py-1.5 text-sm font-bold cursor-pointer">✕</button>
+            </div>
+            <div id="top-list" class="flex-1 overflow-y-auto space-y-2 pr-1">
+                <div class="text-center text-xs text-white/60 py-6">چاوەڕوانبە...</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Incoming Game Invite Popup -->
+    <div id="invite-toast" class="hidden fixed top-4 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-sm glass rounded-2xl p-4 border-2 border-amber-400 shadow-2xl">
+        <div class="flex items-start gap-3">
+            <div class="text-3xl">🎮</div>
+            <div class="flex-1 text-right">
+                <div class="text-sm font-black text-amber-300">بانگهێشتنامەی پێشبڕکێ!</div>
+                <div id="invite-toast-text" class="text-xs text-white/90 mt-0.5">هاوڕێکەت بانگهێشتت دەکات بۆ 1v1</div>
+                <div class="flex gap-2 mt-3">
+                    <button id="accept-invite-btn" class="btn-gold text-xs font-black text-white px-4 py-2 rounded-xl flex-1 cursor-pointer">قبوڵکردن و چوونە ژوورەوە 🚀</button>
+                    <button id="decline-invite-btn" class="glass text-xs font-bold text-white/80 px-3 py-2 rounded-xl hover:bg-white/10 cursor-pointer">ڕەتکردنەوە</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Online Matchmaking Waiting Room -->
+    <div id="waiting-screen" class="hidden fixed inset-0 z-30 flex items-center justify-center px-4 bg-slate-950/80 backdrop-blur-md">
+        <div class="glass rounded-3xl p-6 sm:p-8 max-w-md w-full text-center border border-amber-400/35 shadow-2xl">
+            <div class="flex justify-center mb-4">
+                <div class="spinner"></div>
+            </div>
+            <h2 id="wait-title" class="text-2xl sm:text-3xl font-black text-amber-300 mb-1">چاوەڕوانی یاریکەرێکی تر...</h2>
+            <p id="wait-subtitle" class="text-xs sm:text-sm text-white/80 mb-5">سێرڤەری ئۆنلاین ئامادەیە بۆ پێشبڕکێ</p>
+
+            <div class="bg-black/40 rounded-2xl p-4 mb-4 border border-white/15">
+                <div class="text-xs text-white/60 mb-1">کۆدی ژوور (بۆ بانگهێشتکردنی هاوڕێکەت)</div>
+                <div class="flex items-center justify-center gap-2">
+                    <span id="wait-room-code" class="text-2xl font-black tracking-widest text-amber-300">------</span>
+                    <button id="copy-room-btn" class="text-xs bg-white/10 hover:bg-white/20 px-2.5 py-1 rounded-lg text-white cursor-pointer">کۆپی</button>
+                </div>
+                <button id="copy-link-btn" class="mt-2.5 w-full text-xs font-bold bg-sky-500/25 hover:bg-sky-500/40 border border-sky-400/40 px-3 py-2 rounded-xl text-sky-200 cursor-pointer transition">
+                    کۆپیکردنی لینکی ژوور 🔗
+                </button>
+                <div id="copy-feedback" class="text-[11px] text-emerald-300 h-4 mt-1"></div>
+            </div>
+
+            <div class="flex items-center justify-center gap-3 mb-6">
+                <div class="bg-black/35 rounded-xl px-4 py-2 text-sm font-bold">
+                    <span class="text-white/70">مۆد: </span>
+                    <span id="wait-mode" class="text-amber-300">1v1</span>
+                </div>
+                <div class="bg-black/35 rounded-xl px-4 py-2 text-sm font-bold">
+                    <span class="text-white/70">یاریکەران: </span>
+                    <span id="wait-count" class="text-sky-300">1/2</span>
+                </div>
+            </div>
+
+            <!-- Invite Friends inside Waiting Room -->
+            <div class="bg-black/35 rounded-2xl p-3 mb-4 border border-white/10 text-right">
+                <div class="text-xs font-bold text-sky-300 mb-2 flex items-center justify-between">
+                    <span>📨 بانگهێشتکردنی هاوڕێ بۆ ئەم ژوورە</span>
+                    <button id="wait-add-friend-shortcut" class="text-[11px] text-amber-300 hover:underline cursor-pointer">+ زیادکردن</button>
+                </div>
+                <div id="wait-friends-list" class="max-h-28 overflow-y-auto space-y-1.5">
+                    <div class="text-[11px] text-white/50 text-center py-2">هیچ هاوڕێیەک لە لیستدا نییە</div>
+                </div>
+            </div>
+
+            <div class="flex flex-col gap-2.5">
+                <button id="play-bots-btn" class="btn-gold text-base font-black text-white px-6 py-3 rounded-2xl cursor-pointer">
+                    یاریکردن لەگەڵ بۆت (ئۆفلاین) 🤖
+                </button>
+                <button id="cancel-wait-btn" class="glass text-sm font-bold text-white/85 px-6 py-2.5 rounded-2xl hover:bg-white/10 cursor-pointer">
+                    پاشگەزبوونەوە
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- End Screen (Win / Loss) -->
+    <div id="end-screen" class="hidden fixed inset-0 z-20 flex flex-col items-center justify-center px-4 bg-slate-950/75 backdrop-blur-md">
+        <div class="glass rounded-3xl p-6 sm:p-8 max-w-md w-full text-center border border-amber-400/35 shadow-2xl">
+            <div id="end-emoji" class="text-5xl mb-2">🏆</div>
+            <h2 id="end-title" class="text-3xl sm:text-4xl font-black text-amber-300 mb-2">بردتەوە!</h2>
+            <p id="end-subtitle" class="text-sm text-white/85 mb-6">پێش ڕکابەرەکانت گەیشتیتە هێڵی کۆتایی</p>
+
+            <div class="grid grid-cols-3 gap-2.5 mb-6">
+                <div class="bg-black/40 rounded-2xl p-3">
+                    <div class="text-[11px] text-white/60">مەودا</div>
+                    <div id="end-dist" class="text-lg sm:text-xl font-black text-white mt-0.5">0 م</div>
+                </div>
+                <div class="bg-black/40 rounded-2xl p-3">
+                    <div class="text-[11px] text-amber-300/80">پلە</div>
+                    <div id="end-pos" class="text-lg sm:text-xl font-black text-amber-300 mt-0.5">١ەم</div>
+                </div>
+                <div class="bg-black/40 rounded-2xl p-3">
+                    <div class="text-[11px] text-rose-300/80">چانس</div>
+                    <div id="end-lives" class="text-lg sm:text-xl font-black text-rose-300 mt-0.5">٣</div>
+                </div>
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-3">
+                <button id="restart-btn" class="btn-gold text-base sm:text-lg font-black text-white px-6 py-3.5 rounded-2xl flex-1 cursor-pointer">
+                    دووبارە یاری بکە
+                </button>
+                <button id="menu-btn" class="glass text-base font-bold text-white px-6 py-3.5 rounded-2xl hover:bg-white/10 cursor-pointer">
+                    گەڕانەوە بۆ مینیو
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        /* =========================================================================
+         * پێشبڕکێی هەولێر 3D - HDR Edition (Online Matchmaking + 4s Boost + Realistic Cars)
+         * ========================================================================= */
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, createUserWithEmailAndPassword, signInWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, updateDoc, onSnapshot, collection, getDocs, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // ---------- 1. FIREBASE ONLINE MATCHMAKING ----------
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'erbil-racing-3d';
+        let fbApp = null, db = null, auth = null, currentUser = null;
+        let onlineEnabled = false;
+        let activeRoomId = null;
+        let roomUnsub = null;
+        let isOnlineMatch = false;
+        let remoteMeshes = new Map(); // uid -> { mesh, targetX, targetDist, team }
+        let lastSyncTime = 0;
+
+        // ---------- FRIENDS & INVITE SYSTEM ----------
+        let myFriendCode = localStorage.getItem('erbil_my_code');
+        if (!myFriendCode) {
+            myFriendCode = 'ERB' + Math.floor(1000 + Math.random() * 9000);
+            localStorage.setItem('erbil_my_code', myFriendCode);
+        }
+        let friendsList = [];
+        try {
+            friendsList = JSON.parse(localStorage.getItem('erbil_friends_list') || '[]');
+        } catch (e) { friendsList = []; }
+        let pendingInvite = null;
+        let inviteUnsub = null;
+
+        // ---------- ACCOUNT, STATS & TOP LEADERBOARD ----------
+        let authMode = 'login'; // 'login' | 'signup'
+        let playerStats = { name: 'یاریکەر', wins: 0, races: 0, bestDist: 0, score: 0, uid: null };
+
+        function updateProfileUI() {
+            if (!ui.profileStrip) return;
+            const isLogged = Boolean(currentUser && !currentUser.isAnonymous) || Boolean(localStorage.getItem('erbil_account_email'));
+            if (isLogged) {
+                ui.profileStrip.classList.remove('hidden');
+                ui.profileName.textContent = playerStats.name || 'یاریکەر';
+                ui.profileWins.textContent = playerStats.wins || 0;
+                ui.authBtnLabel.textContent = playerStats.name || 'هەژمار';
+            } else {
+                ui.profileStrip.classList.add('hidden');
+                ui.authBtnLabel.textContent = 'چوونەژوورەوە';
+            }
+        }
+
+        async function loadPlayerStats() {
+            try {
+                const local = JSON.parse(localStorage.getItem('erbil_player_stats') || 'null');
+                if (local) playerStats = { ...playerStats, ...local };
+            } catch (e) {}
+            if (onlineEnabled && db && currentUser) {
+                try {
+                    const snap = await getDocs(collection(db, 'artifacts', appId, 'public', 'data', 'leaderboard'));
+                    snap.forEach(d => {
+                        if (d.id === currentUser.uid) {
+                            playerStats = { ...playerStats, ...d.data(), uid: currentUser.uid };
+                        }
+                    });
+                } catch (e) {}
+            }
+            updateProfileUI();
+        }
+
+        async function savePlayerStats(won, dist) {
+            playerStats.races = (playerStats.races || 0) + 1;
+            if (won) playerStats.wins = (playerStats.wins || 0) + 1;
+            playerStats.bestDist = Math.max(playerStats.bestDist || 0, Math.floor(dist));
+            playerStats.score = (playerStats.wins * 100) + Math.floor(playerStats.bestDist / 100);
+            localStorage.setItem('erbil_player_stats', JSON.stringify(playerStats));
+            updateProfileUI();
+
+            if (onlineEnabled && db && currentUser) {
+                try {
+                    const lbRef = doc(db, 'artifacts', appId, 'public', 'data', 'leaderboard', currentUser.uid);
+                    await setDoc(lbRef, {
+                        name: playerStats.name || myFriendCode,
+                        wins: playerStats.wins,
+                        races: playerStats.races,
+                        bestDist: playerStats.bestDist,
+                        score: playerStats.score,
+                        updatedAt: Date.now()
+                    });
+                } catch (e) {}
+            }
+        }
+
+        async function openLeaderboard() {
+            ui.topScreen.classList.remove('hidden');
+            ui.topList.innerHTML = '<div class="text-center text-xs text-white/60 py-6">چاوەڕوانبە...</div>';
+            let entries = [];
+            if (onlineEnabled && db && currentUser) {
+                try {
+                    const snap = await getDocs(collection(db, 'artifacts', appId, 'public', 'data', 'leaderboard'));
+                    snap.forEach(d => entries.push({ id: d.id, ...d.data() }));
+                } catch (e) {}
+            }
+            // Fallback to local player if leaderboard is empty
+            if (entries.length === 0) {
+                entries.push({
+                    id: 'local',
+                    name: playerStats.name || myFriendCode,
+                    wins: playerStats.wins || 0,
+                    bestDist: playerStats.bestDist || 0,
+                    score: playerStats.score || 0
+                });
+            }
+            entries.sort((a, b) => (b.score || 0) - (a.score || 0) || (b.wins || 0) - (a.wins || 0));
+            ui.topList.innerHTML = '';
+            entries.slice(0, 20).forEach((item, idx) => {
+                const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`;
+                const row = document.createElement('div');
+                row.className = 'flex items-center justify-between gap-2 bg-black/35 rounded-2xl p-3 border border-white/10';
+                row.innerHTML = `
+                    <div class="flex items-center gap-2.5">
+                        <span class="text-lg font-black w-7 text-center">${medal}</span>
+                        <div>
+                            <div class="text-sm font-bold text-white">${item.name || 'یاریکەر'}</div>
+                            <div class="text-[11px] text-white/60">بردنەوە: ${item.wins || 0} • باشترین: ${(item.bestDist || 0).toLocaleString()} م</div>
+                        </div>
+                    </div>
+                    <div class="text-amber-300 font-black text-sm">${item.score || 0} خاڵ</div>
+                `;
+                ui.topList.appendChild(row);
+            });
+        }
+
+        function saveFriends() {
+            localStorage.setItem('erbil_friends_list', JSON.stringify(friendsList));
+            renderFriendsUI();
+        }
+
+        function addFriendByCode(rawCode) {
+            const code = rawCode.trim().toUpperCase();
+            if (!code || code.length < 3) {
+                ui.friendMsg.textContent = 'تکایە کۆدێکی دروست بنووسە!';
+                ui.friendMsg.className = 'text-[11px] text-rose-400 h-4 mt-1';
+                return;
+            }
+            if (code === myFriendCode) {
+                ui.friendMsg.textContent = 'ناتوانیت کۆدی خۆت زیاد بکەیت!';
+                ui.friendMsg.className = 'text-[11px] text-rose-400 h-4 mt-1';
+                return;
+            }
+            if (friendsList.some(f => f.code === code)) {
+                ui.friendMsg.textContent = 'ئەم هاوڕێیە پێشتر زیادکراوە!';
+                ui.friendMsg.className = 'text-[11px] text-amber-300 h-4 mt-1';
+                return;
+            }
+            friendsList.push({ code, name: `یاریکەر ${code}`, addedAt: Date.now() });
+            saveFriends();
+            ui.addFriendInput.value = '';
+            ui.friendMsg.textContent = `هاوڕێ (${code}) بە سەرکەوتوویی زیادکرا!`;
+            ui.friendMsg.className = 'text-[11px] text-emerald-300 h-4 mt-1';
+            setTimeout(() => { ui.friendMsg.textContent = ''; }, 2500);
+        }
+
+        async function sendInviteToFriend(friendCode, roomId, mode) {
+            const targetCode = friendCode.trim().toUpperCase();
+            const roomCode = roomId || ui.waitRoomCode.textContent.trim();
+            if (onlineEnabled && db && currentUser) {
+                try {
+                    const invRef = doc(db, 'artifacts', appId, 'public', 'data', 'invites', targetCode);
+                    await setDoc(invRef, {
+                        fromCode: myFriendCode,
+                        roomId: roomCode,
+                        mode: mode || selectedMode,
+                        createdAt: Date.now()
+                    });
+                } catch (err) {
+                    console.warn('Could not push invite to Firestore:', err);
+                }
+            }
+            // Also copy direct invite link as fallback so it works even across devices without shared Firebase
+            const url = new URL(window.location.href);
+            url.searchParams.set('room', roomCode);
+            url.searchParams.set('mode', mode || selectedMode);
+            const ta = document.createElement('textarea');
+            ta.value = url.toString(); document.body.appendChild(ta); ta.select();
+            try { document.execCommand('copy'); } catch (e) {}
+            document.body.removeChild(ta);
+            ui.copyFeedback.textContent = `بانگهێشتنامە نێردرا بۆ ${targetCode} (لینکەکەش کۆپی کرا)!`;
+            setTimeout(() => { ui.copyFeedback.textContent = ''; }, 3000);
+        }
+
+        function listenForIncomingInvites() {
+            if (!onlineEnabled || !db) return;
+            try {
+                const invRef = doc(db, 'artifacts', appId, 'public', 'data', 'invites', myFriendCode);
+                if (inviteUnsub) inviteUnsub();
+                inviteUnsub = onSnapshot(invRef, (snap) => {
+                    if (!snap.exists()) return;
+                    const data = snap.data();
+                    if (!data || !data.roomId) return;
+                    if (Date.now() - (data.createdAt || 0) > 60000) return; // ignore stale invites
+                    pendingInvite = data;
+                    ui.inviteToastText.textContent = `هاوڕێکەت (${data.fromCode}) بانگهێشتت دەکات بۆ ${data.mode} (ژوور: ${data.roomId})`;
+                    ui.inviteToast.classList.remove('hidden');
+                }, () => {});
+            } catch (e) {}
+        }
+
+        function renderFriendsUI() {
+            if (!ui.myFriendCode) return;
+            ui.myFriendCode.textContent = myFriendCode;
+
+            // Main Friends Modal List
+            if (friendsList.length === 0) {
+                ui.friendsList.innerHTML = '<div class="text-center text-xs text-white/50 py-6">هێشتا هیچ هاوڕێیەکت زیاد نەکردووە.</div>';
+            } else {
+                ui.friendsList.innerHTML = '';
+                friendsList.forEach(f => {
+                    const row = document.createElement('div');
+                    row.className = 'flex items-center justify-between gap-2 bg-black/35 rounded-2xl p-2.5 border border-white/10';
+                    row.innerHTML = `
+                        <div>
+                            <div class="text-sm font-bold text-white">${f.name}</div>
+                            <div class="text-[10px] text-amber-300 font-bold tracking-wider">${f.code}</div>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <button data-invite="${f.code}" class="text-[11px] font-black bg-amber-500/25 hover:bg-amber-500/45 border border-amber-400/40 text-amber-200 px-2.5 py-1.5 rounded-xl cursor-pointer">بانگهێشت 📨</button>
+                            <button data-remove="${f.code}" class="text-[11px] text-rose-300 hover:text-rose-200 bg-rose-500/15 px-2 py-1.5 rounded-xl cursor-pointer">✕</button>
+                        </div>
+                    `;
+                    ui.friendsList.appendChild(row);
+                });
+                ui.friendsList.querySelectorAll('[data-invite]').forEach(btn => {
+                    btn.addEventListener('click', async () => {
+                        const code = btn.dataset.invite;
+                        ui.friendsScreen.classList.add('hidden');
+                        if (gameState !== 'WAITING') {
+                            await joinOrCreateOnlineRoom();
+                        }
+                        await sendInviteToFriend(code, activeRoomId || ui.waitRoomCode.textContent, selectedMode);
+                    });
+                });
+                ui.friendsList.querySelectorAll('[data-remove]').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        friendsList = friendsList.filter(item => item.code !== btn.dataset.remove);
+                        saveFriends();
+                    });
+                });
+            }
+
+            // Waiting Room Quick Invite List
+            if (ui.waitFriendsList) {
+                if (friendsList.length === 0) {
+                    ui.waitFriendsList.innerHTML = '<div class="text-[11px] text-white/50 text-center py-2">هیچ هاوڕێیەک لە لیستدا نییە</div>';
+                } else {
+                    ui.waitFriendsList.innerHTML = '';
+                    friendsList.forEach(f => {
+                        const row = document.createElement('div');
+                        row.className = 'flex items-center justify-between bg-white/5 rounded-xl px-2.5 py-1.5';
+                        row.innerHTML = `
+                            <span class="text-xs font-bold text-white">${f.code}</span>
+                            <button data-winvite="${f.code}" class="text-[11px] font-black bg-sky-500/30 hover:bg-sky-500/50 border border-sky-400/40 text-sky-200 px-2.5 py-1 rounded-lg cursor-pointer">ناردنی بانگهێشت 📨</button>
+                        `;
+                        ui.waitFriendsList.appendChild(row);
+                    });
+                    ui.waitFriendsList.querySelectorAll('[data-winvite]').forEach(btn => {
+                        btn.addEventListener('click', () => {
+                            sendInviteToFriend(btn.dataset.winvite, activeRoomId || ui.waitRoomCode.textContent, selectedMode);
+                            btn.textContent = 'نێردرا ✓';
+                            setTimeout(() => { btn.textContent = 'ناردنی بانگهێشت 📨'; }, 2000);
+                        });
+                    });
+                }
+            }
+        }
+
+        async function initFirebase() {
+            try {
+                if (typeof __firebase_config === 'undefined') return;
+                const cfg = JSON.parse(__firebase_config);
+                fbApp = initializeApp(cfg);
+                auth = getAuth(fbApp);
+                db = getFirestore(fbApp);
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                currentUser = auth.currentUser;
+                onlineEnabled = Boolean(currentUser && db);
+                if (onlineEnabled) {
+                    listenForIncomingInvites();
+                    loadPlayerStats();
+                }
+            } catch (err) {
+                console.warn('Online matchmaking unavailable, fallback to offline bots:', err);
+                onlineEnabled = false;
+            }
+        }
+        initFirebase();
+
+        function generateRoomCode() {
+            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+            let code = '';
+            for (let i = 0; i < 4; i++) code += chars[Math.floor(Math.random() * chars.length)];
+            return code;
+        }
+
+        function getRequiredPlayers(mode) {
+            return mode === '1v1' ? 2 : (mode === '2v2' ? 4 : 6);
+        }
+
+        async function joinOrCreateOnlineRoom() {
+            sound.init();
+            const required = getRequiredPlayers(selectedMode);
+            ui.menu.classList.add('hidden');
+            ui.waiting.classList.remove('hidden');
+            ui.waitMode.textContent = selectedMode;
+            ui.waitCount.textContent = `1/${required}`;
+            ui.copyFeedback.textContent = '';
+
+            const customCode = ui.roomInput.value.trim().toUpperCase();
+            if (!onlineEnabled || !currentUser || !db) {
+                ui.waitRoomCode.textContent = customCode || generateRoomCode();
+                ui.waitTitle.textContent = 'چاوەڕوانی یاریکەرێکی تر...';
+                ui.waitSubtitle.textContent = 'ئۆنلاین لەم دۆخەدا بەردەست نییە — دەتوانیت لەگەڵ بۆت یاری بکەیت!';
+                return;
+            }
+
+            try {
+                const roomsCol = collection(db, 'artifacts', appId, 'public', 'data', 'rooms');
+                let targetRoomId = customCode || null;
+
+                if (!targetRoomId) {
+                    const snap = await getDocs(roomsCol);
+                    snap.forEach((d) => {
+                        if (targetRoomId) return;
+                        const data = d.data();
+                        if (data && data.mode === selectedMode && data.status === 'waiting') {
+                            const players = data.players || {};
+                            if (Object.keys(players).length < required) {
+                                targetRoomId = d.id;
+                            }
+                        }
+                    });
+                }
+
+                if (!targetRoomId) targetRoomId = generateRoomCode();
+                activeRoomId = targetRoomId;
+                ui.waitRoomCode.textContent = activeRoomId;
+
+                const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', activeRoomId);
+                const snap = await getDocs(roomsCol);
+                let existingData = null;
+                snap.forEach(d => { if (d.id === activeRoomId) existingData = d.data(); });
+
+                const playersObj = existingData?.players ? { ...existingData.players } : {};
+                const idx = Object.keys(playersObj).length;
+                playersObj[currentUser.uid] = {
+                    carType: selectedCarType,
+                    team: idx % 2 === 0 ? 'blue' : 'red',
+                    laneX: LANE_X[idx % LANE_X.length],
+                    dist: 0,
+                    speed: 0,
+                    lives: 3,
+                    finished: false
+                };
+
+                const nextStatus = Object.keys(playersObj).length >= required ? 'racing' : 'waiting';
+                await setDoc(roomRef, {
+                    mode: selectedMode,
+                    status: nextStatus,
+                    createdAt: existingData?.createdAt || Date.now(),
+                    players: playersObj
+                });
+
+                if (roomUnsub) roomUnsub();
+                roomUnsub = onSnapshot(roomRef, (docSnap) => {
+                    if (!docSnap.exists()) return;
+                    const data = docSnap.data();
+                    const pMap = data.players || {};
+                    const count = Object.keys(pMap).length;
+                    ui.waitCount.textContent = `${count}/${required}`;
+
+                    if (gameState === 'WAITING' && (data.status === 'racing' || count >= required)) {
+                        startGame(true, pMap);
+                    } else if (gameState === 'PLAYING' && isOnlineMatch) {
+                        syncRemotePlayers(pMap);
+                    }
+                }, (err) => {
+                    console.warn('Room listener error:', err);
+                });
+                gameState = 'WAITING';
+            } catch (e) {
+                console.warn('Failed to join room:', e);
+                ui.waitRoomCode.textContent = generateRoomCode();
+                ui.waitSubtitle.textContent = 'کێشەی پەیوەندی ڕوویدا — دەتوانیت لەگەڵ بۆت یاری بکەیت.';
+            }
+        }
+
+        function leaveOnlineRoom() {
+            if (roomUnsub) { roomUnsub(); roomUnsub = null; }
+            for (const [, info] of remoteMeshes) scene.remove(info.mesh);
+            remoteMeshes.clear();
+            activeRoomId = null;
+            isOnlineMatch = false;
+        }
+
+        function syncRemotePlayers(pMap) {
+            if (!currentUser) return;
+            for (const [uid, pdata] of Object.entries(pMap)) {
+                if (uid === currentUser.uid) continue;
+                let entry = remoteMeshes.get(uid);
+                if (!entry) {
+                    const color = pdata.team === 'blue' ? 0x0ea5e9 : 0xe11d48;
+                    const mesh = buildCarMesh(pdata.carType || 'corolla', color);
+                    const marker = new THREE.Mesh(
+                        new THREE.OctahedronGeometry(0.45),
+                        new THREE.MeshBasicMaterial({ color: pdata.team === 'blue' ? 0x38bdf8 : 0xfb7185 })
+                    );
+                    marker.position.y = 2.7;
+                    mesh.add(marker);
+                    scene.add(mesh);
+                    entry = { mesh, x: pdata.laneX || 0, dist: pdata.dist || 0, targetX: pdata.laneX || 0, targetDist: pdata.dist || 0, team: pdata.team };
+                    remoteMeshes.set(uid, entry);
+                }
+                entry.targetX = pdata.laneX ?? entry.targetX;
+                entry.targetDist = pdata.dist ?? entry.targetDist;
+            }
+        }
+
+        // ---------- 2. PROCEDURAL WEB AUDIO ENGINE ----------
+        class SoundEngine {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+                this.engineOsc = null;
+                this.engineGain = null;
+                this.boostOsc = null;
+                this.boostGain = null;
+            }
+            init() {
+                if (this.ctx) {
+                    if (this.ctx.state === 'suspended') this.ctx.resume();
+                    return;
+                }
+                try {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioCtx();
+
+                    this.engineOsc = this.ctx.createOscillator();
+                    this.engineOsc.type = 'sawtooth';
+                    this.engineOsc.frequency.value = 55;
+                    const filter = this.ctx.createBiquadFilter();
+                    filter.type = 'lowpass';
+                    filter.frequency.value = 280;
+                    this.engineGain = this.ctx.createGain();
+                    this.engineGain.gain.value = 0;
+                    this.engineOsc.connect(filter);
+                    filter.connect(this.engineGain);
+                    this.engineGain.connect(this.ctx.destination);
+                    this.engineOsc.start();
+
+                    this.boostOsc = this.ctx.createOscillator();
+                    this.boostOsc.type = 'triangle';
+                    this.boostOsc.frequency.value = 200;
+                    this.boostGain = this.ctx.createGain();
+                    this.boostGain.gain.value = 0;
+                    this.boostOsc.connect(this.boostGain);
+                    this.boostGain.connect(this.ctx.destination);
+                    this.boostOsc.start();
+                } catch (e) {}
+            }
+            setMuted(m) {
+                this.muted = m;
+                if (this.muted && this.ctx) {
+                    const now = this.ctx.currentTime;
+                    this.engineGain.gain.setTargetAtTime(0, now, 0.05);
+                    this.boostGain.gain.setTargetAtTime(0, now, 0.05);
+                }
+            }
+            playNote(freq, duration, type = 'triangle', vol = 0.06, time = null) {
+                if (this.muted || !this.ctx) return;
+                const t = time !== null ? time : this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, t);
+                gain.gain.setValueAtTime(0.001, t);
+                gain.gain.exponentialRampToValueAtTime(vol, t + 0.015);
+                gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(t);
+                osc.stop(t + duration + 0.02);
+            }
+            playDrum(isKick = true, vol = 0.14) {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                if (isKick) {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(135, now);
+                    osc.frequency.exponentialRampToValueAtTime(42, now + 0.12);
+                    gain.gain.setValueAtTime(vol, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+                } else {
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(220, now);
+                    osc.frequency.exponentialRampToValueAtTime(95, now + 0.06);
+                    gain.gain.setValueAtTime(vol * 0.55, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+                }
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.18);
+            }
+            updateEngine(ratio, boosting, active) {
+                if (!this.ctx || !this.engineOsc) return;
+                const now = this.ctx.currentTime;
+                if (this.muted || !active) {
+                    this.engineGain.gain.setTargetAtTime(0, now, 0.08);
+                    this.boostGain.gain.setTargetAtTime(0, now, 0.08);
+                    return;
+                }
+                const freq = 52 + ratio * 135 + (boosting ? 55 : 0);
+                this.engineOsc.frequency.setTargetAtTime(freq, now, 0.06);
+                this.engineGain.gain.setTargetAtTime(boosting ? 0.065 : 0.04, now, 0.06);
+
+                if (boosting) {
+                    this.boostOsc.frequency.setTargetAtTime(240 + ratio * 210, now, 0.05);
+                    this.boostGain.gain.setTargetAtTime(0.042, now, 0.05);
+                } else {
+                    this.boostGain.gain.setTargetAtTime(0, now, 0.08);
+                }
+            }
+            playCrash() {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const buf = this.ctx.createBuffer(1, this.ctx.sampleRate * 0.4, this.ctx.sampleRate);
+                const data = buf.getChannelData(0);
+                for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (data.length * 0.22));
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = buf;
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(780, now);
+                filter.frequency.exponentialRampToValueAtTime(85, now + 0.35);
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(0.38, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+                noise.connect(filter); filter.connect(gain); gain.connect(this.ctx.destination);
+                noise.start(now);
+            }
+            playWin() {
+                if (this.muted || !this.ctx) return;
+                [523.25, 659.25, 783.99, 1046.5].forEach((n, idx) => {
+                    const now = this.ctx.currentTime + idx * 0.12;
+                    const osc = this.ctx.createOscillator(), gain = this.ctx.createGain();
+                    osc.type = 'triangle'; osc.frequency.setValueAtTime(n, now);
+                    gain.gain.setValueAtTime(0.16, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+                    osc.connect(gain); gain.connect(this.ctx.destination);
+                    osc.start(now); osc.stop(now + 0.35);
+                });
+            }
+            playLose() {
+                if (this.muted || !this.ctx) return;
+                [330, 293.66, 261.63, 220].forEach((n, idx) => {
+                    const now = this.ctx.currentTime + idx * 0.15;
+                    const osc = this.ctx.createOscillator(), gain = this.ctx.createGain();
+                    osc.type = 'sawtooth'; osc.frequency.setValueAtTime(n, now);
+                    gain.gain.setValueAtTime(0.1, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+                    osc.connect(gain); gain.connect(this.ctx.destination);
+                    osc.start(now); osc.stop(now + 0.32);
+                });
+            }
+        }
+        const sound = new SoundEngine();
+
+        // ---------- 2B. KURDISH RADIO (SYNTH MELODIES & DAHOL/ZURNA BEATS) ----------
+        const KURDISH_TRACKS = [
+            {
+                name: 'هەڵپەڕکێی هەولێر',
+                bpm: 138,
+                type: 'sawtooth',
+                notes: [293.66, 329.63, 349.23, 392.00, 349.23, 329.63, 293.66, 0,
+                        392.00, 440.00, 466.16, 440.00, 392.00, 349.23, 329.63, 293.66]
+            },
+            {
+                name: 'چۆپی و دێرێ',
+                bpm: 128,
+                type: 'triangle',
+                notes: [329.63, 329.63, 392.00, 440.00, 392.00, 349.23, 329.63, 293.66,
+                        293.66, 329.63, 349.23, 392.00, 349.23, 329.63, 293.66, 261.63]
+            },
+            {
+                name: 'شەوانی هەولێر (توربۆ)',
+                bpm: 146,
+                type: 'square',
+                notes: [261.63, 329.63, 392.00, 523.25, 440.00, 392.00, 329.63, 293.66,
+                        293.66, 349.23, 440.00, 587.33, 523.25, 440.00, 392.00, 329.63]
+            },
+            {
+                name: 'بێدەنگ (Off)',
+                bpm: 0,
+                notes: []
+            }
+        ];
+        let currentTrackIdx = 0;
+        let musicStep = 0;
+        let musicTimer = null;
+
+        function startKurdishRadio() {
+            if (musicTimer) { clearInterval(musicTimer); musicTimer = null; }
+            const track = KURDISH_TRACKS[currentTrackIdx];
+            if (ui.musicLabel) ui.musicLabel.textContent = track.name;
+            if (!track || track.bpm <= 0) return;
+            const stepMs = (60 / track.bpm / 2) * 1000;
+            musicTimer = setInterval(() => {
+                if (gameState !== 'PLAYING' || sound.muted) return;
+                const freq = track.notes[musicStep % track.notes.length];
+                // Dahol-like rhythm (kick on even beats, rim on offbeats)
+                if (musicStep % 2 === 0) sound.playDrum(true, 0.11);
+                else sound.playDrum(false, 0.08);
+                // Zurna/Keyboard lead melody
+                if (freq > 0) {
+                    sound.playNote(freq, stepMs / 1000 * 0.9, track.type, 0.032);
+                    if (musicStep % 4 === 0) sound.playNote(freq / 2, stepMs / 1000 * 1.4, 'sine', 0.045);
+                }
+                musicStep++;
+            }, stepMs);
+        }
+
+        function nextKurdishTrack() {
+            sound.init();
+            currentTrackIdx = (currentTrackIdx + 1) % KURDISH_TRACKS.length;
+            musicStep = 0;
+            startKurdishRadio();
+        }
+
+        // ---------- 3. GAME SETTINGS & 4-SECOND BOOST STATE ----------
+        const FINISH_DISTANCE = 10000;
+        const ROAD_WIDTH = 16;
+        const LANE_X = [-5.4, -1.8, 1.8, 5.4];
+        const BOOST_DURATION = 2.2;  // Boost lasts 2.2 seconds
+        const BOOST_RECHARGE = 4.0;  // Boost takes exactly 4.0 seconds to recharge
+        const RING_CIRCUMFERENCE = 276.46;
+
+        const KURDISH_ORD = ['١ەم', '٢ەم', '٣ەم', '٤ەم', '٥ەم', '٦ەم'];
+        const CAR_SPECS = {
+            hilux:       { name: 'تۆیۆتا هایلۆکس', topSpeed: 64, accel: 26 },
+            landcruiser: { name: 'لاند کرۆزەر',   topSpeed: 66, accel: 25 },
+            corolla:     { name: 'تۆیۆتا کۆرۆلا', topSpeed: 68, accel: 28 },
+            bmw:         { name: 'بی ئێم دەبلیو', topSpeed: 72, accel: 30 }
+        };
+
+        let selectedMode = '1v1';
+        let selectedCarType = 'hilux';
+
+        let gameState = 'MENU'; // MENU | WAITING | PLAYING | ENDED
+        let lives = 3;
+        let invincTimer = 0;
+        let shakeTimer = 0;
+
+        let playerDist = 0;
+        let playerSpeed = 0;
+        let playerX = 0;
+        let playerTilt = 0;
+
+        // 4s Boost State Machine
+        let boostActiveTimer = 0;
+        let boostCooldownTimer = 0;
+
+        const input = { left: false, right: false, brake: false };
+
+        let racers = [];
+        let trafficCars = [];
+        let trafficTimer = 0;
+        let finishGate = null;
+        const kmMarkers = [];
+        const laneDashes = [];
+        const roadsideProps = [];
+
+        // ---------- 4. THREE.JS HDR RENDERER, TONE MAPPING & ENV MAP ----------
+        const container = document.getElementById('game-container');
+        const scene = new THREE.Scene();
+        scene.fog = new THREE.FogExp2(0xeab676, 0.0046);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.outputEncoding = THREE.sRGBEncoding;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.24;
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        container.appendChild(renderer.domElement);
+
+        // Sky dome texture for Erbil golden sunset
+        function createErbilSkyTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 1024;
+            canvas.height = 512;
+            const ctx = canvas.getContext('2d');
+            const grad = ctx.createLinearGradient(0, 0, 0, 512);
+            grad.addColorStop(0.0, '#13427d');
+            grad.addColorStop(0.32, '#3d82be');
+            grad.addColorStop(0.56, '#e6b278');
+            grad.addColorStop(0.75, '#f2994a');
+            grad.addColorStop(1.0, '#c87533');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, 1024, 512);
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.encoding = THREE.sRGBEncoding;
+            return tex;
+        }
+        const skyTex = createErbilSkyTexture();
+        const skyMesh = new THREE.Mesh(
+            new THREE.SphereGeometry(290, 32, 20),
+            new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false })
+        );
+        scene.add(skyMesh);
+
+        // Procedural HDR-like environment reflections via PMREMGenerator
+        try {
+            const pmrem = new THREE.PMREMGenerator(renderer);
+            const envScene = new THREE.Scene();
+            envScene.add(new THREE.Mesh(
+                new THREE.SphereGeometry(50, 16, 12),
+                new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide })
+            ));
+            scene.environment = pmrem.fromScene(envScene, 0.04).texture;
+            pmrem.dispose();
+        } catch (e) {}
+
+        const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 380);
+        camera.position.set(0, 4.5, 9.5);
+        camera.lookAt(0, 1.4, -18);
+
+        // Lighting
+        scene.add(new THREE.HemisphereLight(0xaad7ff, 0xd49a5d, 1.0));
+        const sunLight = new THREE.DirectionalLight(0xffe4b5, 1.75);
+        sunLight.position.set(26, 34, -45);
+        sunLight.castShadow = true;
+        sunLight.shadow.mapSize.width = 1024;
+        sunLight.shadow.mapSize.height = 1024;
+        sunLight.shadow.camera.near = 1;
+        sunLight.shadow.camera.far = 140;
+        scene.add(sunLight);
+
+        const rimLight = new THREE.DirectionalLight(0x7dd3fc, 0.55);
+        rimLight.position.set(-18, 12, 22);
+        scene.add(rimLight);
+
+        // ---------- 5. ERBIL LANDMARKS & REALISTIC ASPHALT ROAD ----------
+        function createAsphaltTexture() {
+            const c = document.createElement('canvas');
+            c.width = 512;
+            c.height = 512;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#2d3038';
+            ctx.fillRect(0, 0, 512, 512);
+            // Aggregate noise
+            for (let i = 0; i < 16000; i++) {
+                const v = 35 + Math.floor(Math.random() * 28);
+                ctx.fillStyle = `rgb(${v},${v},${v + 4})`;
+                ctx.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
+            }
+            // Subtle tire wear tracks
+            ctx.fillStyle = 'rgba(18, 20, 26, 0.32)';
+            [70, 120, 195, 245, 315, 365, 430].forEach(x => ctx.fillRect(x, 0, 24, 512));
+            const tex = new THREE.CanvasTexture(c);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(1, 22);
+            tex.encoding = THREE.sRGBEncoding;
+            return tex;
+        }
+
+        function createErbilLandmarks() {
+            const sun = new THREE.Mesh(
+                new THREE.CircleGeometry(19, 32),
+                new THREE.MeshBasicMaterial({ color: 0xfff5c0, fog: false })
+            );
+            sun.position.set(44, 48, -245);
+            scene.add(sun);
+
+            const ground = new THREE.Mesh(
+                new THREE.PlaneGeometry(440, 440),
+                new THREE.MeshStandardMaterial({ color: 0xc9a36f, roughness: 0.95 })
+            );
+            ground.rotation.x = -Math.PI / 2;
+            ground.position.set(0, -0.06, -120);
+            ground.receiveShadow = true;
+            scene.add(ground);
+
+            // Distant mountains
+            const mMat = new THREE.MeshBasicMaterial({ color: 0xa67c52, fog: true });
+            for (let i = -7; i <= 7; i++) {
+                const h = 16 + Math.abs(Math.sin(i * 1.3)) * 22;
+                const m = new THREE.Mesh(new THREE.ConeGeometry(29, h, 5), mMat);
+                m.position.set(i * 30, h / 2 - 2, -215);
+                scene.add(m);
+            }
+
+            // Erbil Citadel (قەڵای هەولێر)
+            const citadel = new THREE.Group();
+            const mound = new THREE.Mesh(
+                new THREE.CylinderGeometry(22, 32, 14, 18),
+                new THREE.MeshStandardMaterial({ color: 0xb89060, roughness: 0.95 })
+            );
+            mound.position.y = 7;
+            citadel.add(mound);
+            const wallMat = new THREE.MeshStandardMaterial({ color: 0xdec29b, roughness: 0.85 });
+            const wall = new THREE.Mesh(new THREE.CylinderGeometry(21.5, 22, 5.5, 18), wallMat);
+            wall.position.y = 16.5;
+            citadel.add(wall);
+            for (let i = 0; i < 8; i++) {
+                const a = (i / 8) * Math.PI * 2;
+                const b = new THREE.Mesh(new THREE.BoxGeometry(5, 4, 4), wallMat);
+                b.position.set(Math.cos(a) * 14, 20, Math.sin(a) * 14);
+                citadel.add(b);
+            }
+            citadel.position.set(-56, 0, -175);
+            scene.add(citadel);
+
+            // Minaret of Choli (منارەی چۆلی)
+            const choli = new THREE.Group();
+            const brickMat = new THREE.MeshStandardMaterial({ color: 0xb07d4f, roughness: 0.85 });
+            const base = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 4.2, 9, 8), brickMat);
+            base.position.y = 4.5;
+            const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 2.7, 28, 12), brickMat);
+            shaft.position.y = 22;
+            const balcony = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.0, 2.2, 12), new THREE.MeshStandardMaterial({ color: 0x8d5b33 }));
+            balcony.position.y = 10;
+            const cap = new THREE.Mesh(new THREE.SphereGeometry(1.7, 10, 8), brickMat);
+            cap.position.y = 36;
+            choli.add(base, shaft, balcony, cap);
+            choli.position.set(48, 0, -165);
+            scene.add(choli);
+        }
+        createErbilLandmarks();
+
+        const asphaltTex = createAsphaltTexture();
+        function createHighway() {
+            const road = new THREE.Mesh(
+                new THREE.PlaneGeometry(ROAD_WIDTH, 320),
+                new THREE.MeshStandardMaterial({ map: asphaltTex, roughness: 0.78, metalness: 0.08 })
+            );
+            road.rotation.x = -Math.PI / 2;
+            road.position.set(0, 0, -110);
+            road.receiveShadow = true;
+            scene.add(road);
+
+            const edgeGeo = new THREE.BoxGeometry(0.28, 0.05, 320);
+            const edgeMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+            const lEdge = new THREE.Mesh(edgeGeo, edgeMat);
+            lEdge.position.set(-ROAD_WIDTH / 2 + 0.25, 0.03, -110);
+            const rEdge = lEdge.clone(); rEdge.position.x = ROAD_WIDTH / 2 - 0.25;
+            scene.add(lEdge, rEdge);
+
+            const curbGeo = new THREE.BoxGeometry(0.85, 0.36, 320);
+            const curbMat = new THREE.MeshStandardMaterial({ color: 0xd6c7b2, roughness: 0.9 });
+            const lCurb = new THREE.Mesh(curbGeo, curbMat);
+            lCurb.position.set(-ROAD_WIDTH / 2 - 0.42, 0.18, -110);
+            const rCurb = lCurb.clone(); rCurb.position.x = ROAD_WIDTH / 2 + 0.42;
+            scene.add(lCurb, rCurb);
+
+            const dashGeo = new THREE.BoxGeometry(0.18, 0.04, 3.8);
+            const dashMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+            for (let z = 18; z >= -230; z -= 10) {
+                for (const dx of [-3.6, 0, 3.6]) {
+                    const d = new THREE.Mesh(dashGeo, dashMat);
+                    d.position.set(dx, 0.025, z);
+                    scene.add(d);
+                    laneDashes.push(d);
+                }
+            }
+        }
+        createHighway();
+
+        function createPalmTree() {
+            const g = new THREE.Group();
+            const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.35, 6.2, 6), new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.95 }));
+            trunk.position.y = 3.1; g.add(trunk);
+            const leafMat = new THREE.MeshStandardMaterial({ color: 0x2d6a4f, roughness: 0.8 });
+            for (let i = 0; i < 6; i++) {
+                const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.65, 2.9, 4), leafMat);
+                leaf.position.y = 6.1; leaf.rotation.z = Math.PI / 2.5;
+                leaf.rotation.y = (i / 6) * Math.PI * 2; leaf.translateY(1.1);
+                g.add(leaf);
+            }
+            return g;
+        }
+        function createLightPole(isLeft) {
+            const g = new THREE.Group();
+            const mat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.7, roughness: 0.3 });
+            const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 7.2, 6), mat);
+            pole.position.y = 3.6; g.add(pole);
+            const arm = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.12, 0.12), mat);
+            arm.position.set(isLeft ? 0.8 : -0.8, 7.1, 0); g.add(arm);
+            const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.12, 0.28), new THREE.MeshBasicMaterial({ color: 0xffe599 }));
+            bulb.position.set(isLeft ? 1.4 : -1.4, 7.0, 0); g.add(bulb);
+            // Warm glow pool on road
+            const glow = new THREE.Mesh(
+                new THREE.CircleGeometry(3.2, 16),
+                new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.08, depthWrite: false })
+            );
+            glow.rotation.x = -Math.PI / 2;
+            glow.position.set(isLeft ? 2.4 : -2.4, 0.04, 0);
+            g.add(glow);
+            return g;
+        }
+        function initRoadside() {
+            for (let z = 16; z >= -220; z -= 20) {
+                const lP = createPalmTree(); lP.position.set(-ROAD_WIDTH / 2 - 2.8, 0, z); scene.add(lP); roadsideProps.push(lP);
+                const rP = createPalmTree(); rP.position.set(ROAD_WIDTH / 2 + 2.8, 0, z); scene.add(rP); roadsideProps.push(rP);
+                const pL = createLightPole(true); pL.position.set(-ROAD_WIDTH / 2 - 1.5, 0, z + 10); scene.add(pL); roadsideProps.push(pL);
+                const pR = createLightPole(false); pR.position.set(ROAD_WIDTH / 2 + 1.5, 0, z + 10); scene.add(pR); roadsideProps.push(pR);
+            }
+        }
+        initRoadside();
+
+        function createFinishGate() {
+            const g = new THREE.Group();
+            const poleMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.5 });
+            const pL = new THREE.Mesh(new THREE.BoxGeometry(0.6, 9, 0.6), poleMat);
+            pL.position.set(-ROAD_WIDTH / 2 - 0.5, 4.5, 0);
+            const pR = pL.clone(); pR.position.x = ROAD_WIDTH / 2 + 0.5;
+            const banner = new THREE.Mesh(new THREE.BoxGeometry(ROAD_WIDTH + 1.6, 2.2, 0.5), new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xb45309, emissiveIntensity: 0.4 }));
+            banner.position.set(0, 7.6, 0);
+            g.add(pL, pR, banner);
+            g.visible = false;
+            scene.add(g);
+            return g;
+        }
+        finishGate = createFinishGate();
+
+        // Create highway overhead kilometer markers (1km ... 9km)
+        function createKmMarkerTexture(km) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512;
+            canvas.height = 160;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(0, 0, 512, 160);
+            ctx.strokeStyle = '#fbbf24';
+            ctx.lineWidth = 10;
+            ctx.strokeRect(5, 5, 502, 150);
+            ctx.fillStyle = '#fbbf24';
+            ctx.font = 'bold 64px Vazirmatn, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(`${km},000 م  (${km} کم)`, 256, 84);
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.encoding = THREE.sRGBEncoding;
+            return tex;
+        }
+
+        function initKmMarkers() {
+            const poleMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.7, roughness: 0.3 });
+            for (let km = 1; km <= 9; km++) {
+                const g = new THREE.Group();
+                const pL = new THREE.Mesh(new THREE.BoxGeometry(0.35, 7.6, 0.35), poleMat);
+                pL.position.set(-ROAD_WIDTH / 2 - 0.6, 3.8, 0);
+                const pR = pL.clone();
+                pR.position.x = ROAD_WIDTH / 2 + 0.6;
+                const board = new THREE.Mesh(
+                    new THREE.BoxGeometry(9.6, 2.2, 0.25),
+                    new THREE.MeshBasicMaterial({ map: createKmMarkerTexture(km) })
+                );
+                board.position.set(0, 7.0, 0);
+                g.add(pL, pR, board);
+                g.visible = false;
+                g.userData.distance = km * 1000;
+                scene.add(g);
+                kmMarkers.push(g);
+            }
+        }
+        initKmMarkers();
+
+        // ---------- 6. DETAILED HDR CAR BUILDER ----------
+        function buildCarMesh(type, overrideColor = null) {
+            const g = new THREE.Group();
+            const defaultColors = {
+                hilux: 0xf8fafc,
+                landcruiser: 0x0f172a,
+                corolla: 0xcbd5e1,
+                bmw: 0x1d4ed8
+            };
+            const bodyColor = overrideColor !== null ? overrideColor : (defaultColors[type] || 0xf8fafc);
+
+            const bodyMat = new THREE.MeshStandardMaterial({
+                color: bodyColor,
+                metalness: 0.62,
+                roughness: 0.24
+            });
+            const glassMat = new THREE.MeshStandardMaterial({
+                color: 0x0f172a,
+                metalness: 0.92,
+                roughness: 0.08
+            });
+            const bumperMat = new THREE.MeshStandardMaterial({
+                color: 0x1e293b,
+                metalness: 0.35,
+                roughness: 0.6
+            });
+            const tireMat = new THREE.MeshStandardMaterial({
+                color: 0x111827,
+                roughness: 0.9
+            });
+            const rimMat = new THREE.MeshStandardMaterial({
+                color: 0xe2e8f0,
+                metalness: 0.9,
+                roughness: 0.2
+            });
+            const headMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
+            const tailMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+
+            if (type === 'hilux') {
+                // Toyota Hilux Pickup Truck
+                const base = new THREE.Mesh(new THREE.BoxGeometry(2.02, 0.62, 4.65), bodyMat);
+                base.position.y = 0.68; base.castShadow = true; g.add(base);
+                const cab = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.72, 1.9), bodyMat);
+                cab.position.set(0, 1.32, -0.45); cab.castShadow = true; g.add(cab);
+                const win = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.5, 1.5), glassMat);
+                win.position.set(0, 1.34, -0.45); g.add(win);
+                const bed = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.25, 1.75), bumperMat);
+                bed.position.set(0, 0.98, 1.35); g.add(bed);
+            } else if (type === 'landcruiser') {
+                // Toyota Land Cruiser SUV
+                const lower = new THREE.Mesh(new THREE.BoxGeometry(2.12, 0.68, 4.75), bodyMat);
+                lower.position.y = 0.72; lower.castShadow = true; g.add(lower);
+                const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.78, 3.25), bodyMat);
+                cabin.position.set(0, 1.44, 0.25); cabin.castShadow = true; g.add(cabin);
+                const win = new THREE.Mesh(new THREE.BoxGeometry(1.98, 0.54, 2.85), glassMat);
+                win.position.set(0, 1.46, 0.25); g.add(win);
+                // Roof rails
+                [-0.78, 0.78].forEach(rx => {
+                    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.1, 2.7), rimMat);
+                    rail.position.set(rx, 1.9, 0.32); g.add(rail);
+                });
+            } else if (type === 'bmw') {
+                // Low-slung BMW Sport Sedan
+                const lower = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.48, 4.55), bodyMat);
+                lower.position.y = 0.5; lower.castShadow = true; g.add(lower);
+                const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.48, 2.15), glassMat);
+                cabin.position.set(0, 0.94, 0.12); cabin.castShadow = true; g.add(cabin);
+                const spoiler = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.08, 0.34), bodyMat);
+                spoiler.position.set(0, 0.86, 2.05); g.add(spoiler);
+                // Sporty diffuser
+                const diff = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.22, 0.18), bumperMat);
+                diff.position.set(0, 0.34, 2.28); g.add(diff);
+            } else {
+                // Toyota Corolla Classic Sedan
+                const lower = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.52, 4.4), bodyMat);
+                lower.position.y = 0.56; lower.castShadow = true; g.add(lower);
+                const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.52, 2.15), bodyMat);
+                cabin.position.set(0, 1.04, 0.12); g.add(cabin);
+                const win = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.38, 1.9), glassMat);
+                win.position.set(0, 1.06, 0.12); g.add(win);
+            }
+
+            // Bumpers & Side Mirrors
+            const fBump = new THREE.Mesh(new THREE.BoxGeometry(2.02, 0.24, 0.2), bumperMat);
+            fBump.position.set(0, 0.38, -2.35); g.add(fBump);
+            const rBump = fBump.clone(); rBump.position.z = 2.35; g.add(rBump);
+            [-1.08, 1.08].forEach(mx => {
+                const mir = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.12, 0.14), bodyMat);
+                mir.position.set(mx, 1.05, -0.8); g.add(mir);
+            });
+
+            // Glowing Headlights & Taillights
+            [-0.68, 0.68].forEach(lx => {
+                const tL = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.15, 0.08), tailMat);
+                tL.position.set(lx, 0.65, 2.34); g.add(tL);
+                const hL = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.15, 0.08), headMat);
+                hL.position.set(lx, 0.62, -2.34); g.add(hL);
+            });
+
+            // Dual Exhaust Flames (Blue/Orange)
+            const fMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.92 });
+            const fL = new THREE.Mesh(new THREE.ConeGeometry(0.18, 1.55, 8), fMat);
+            fL.rotation.x = Math.PI / 2; fL.position.set(-0.46, 0.38, 3.05);
+            const fR = fL.clone(); fR.position.x = 0.46;
+            fL.visible = false; fR.visible = false;
+            g.add(fL, fR);
+            g.userData.flames = [fL, fR];
+
+            // Detailed Spinning Wheels with Alloy Rims
+            g.userData.wheels = [];
+            const wPos = [[-1.04, 0.4, -1.42], [1.04, 0.4, -1.42], [-1.04, 0.4, 1.42], [1.04, 0.4, 1.42]];
+            for (const [wx, wy, wz] of wPos) {
+                const wGroup = new THREE.Group();
+                const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.32, 16), tireMat);
+                tire.rotation.z = Math.PI / 2; wGroup.add(tire);
+                const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.34, 10), rimMat);
+                rim.rotation.z = Math.PI / 2; wGroup.add(rim);
+                wGroup.position.set(wx, wy, wz);
+                g.add(wGroup);
+                g.userData.wheels.push(wGroup);
+            }
+            return g;
+        }
+
+        let playerCar = buildCarMesh(selectedCarType);
+        playerCar.position.set(0, 0, 2);
+        scene.add(playerCar);
+
+        function rebuildPlayerCar() {
+            scene.remove(playerCar);
+            playerCar = buildCarMesh(selectedCarType);
+            playerCar.position.set(playerX, 0, 2);
+            scene.add(playerCar);
+        }
+
+        const ui = {
+            menu: document.getElementById('menu-screen'),
+            waiting: document.getElementById('waiting-screen'),
+            friendsScreen: document.getElementById('friends-screen'),
+            myFriendCode: document.getElementById('my-friend-code'),
+            addFriendInput: document.getElementById('add-friend-input'),
+            friendMsg: document.getElementById('friend-msg'),
+            friendsList: document.getElementById('friends-list'),
+            waitFriendsList: document.getElementById('wait-friends-list'),
+            authScreen: document.getElementById('auth-screen'),
+            authModalTitle: document.getElementById('auth-modal-title'),
+            authBtnLabel: document.getElementById('auth-btn-label'),
+            authNameWrap: document.getElementById('auth-name-wrap'),
+            authName: document.getElementById('auth-name'),
+            authEmail: document.getElementById('auth-email'),
+            authPassword: document.getElementById('auth-password'),
+            authError: document.getElementById('auth-error'),
+            authSubmitBtn: document.getElementById('auth-submit-btn'),
+            tabLogin: document.getElementById('tab-login'),
+            tabSignup: document.getElementById('tab-signup'),
+            profileStrip: document.getElementById('profile-strip'),
+            profileName: document.getElementById('profile-name'),
+            profileWins: document.getElementById('profile-wins'),
+            topScreen: document.getElementById('top-screen'),
+            topList: document.getElementById('top-list'),
+            inviteToast: document.getElementById('invite-toast'),
+            inviteToastText: document.getElementById('invite-toast-text'),
+            hud: document.getElementById('hud'),
+            end: document.getElementById('end-screen'),
+            roomInput: document.getElementById('room-input'),
+            waitTitle: document.getElementById('wait-title'),
+            waitSubtitle: document.getElementById('wait-subtitle'),
+            waitRoomCode: document.getElementById('wait-room-code'),
+            waitMode: document.getElementById('wait-mode'),
+            waitCount: document.getElementById('wait-count'),
+            copyFeedback: document.getElementById('copy-feedback'),
+            hearts: document.getElementById('hud-hearts'),
+            pos: document.getElementById('hud-pos'),
+            mode: document.getElementById('hud-mode'),
+            dist: document.getElementById('hud-dist'),
+            pct: document.getElementById('hud-pct'),
+            progress: document.getElementById('hud-progress'),
+            boostLabel: document.getElementById('hud-boost-label'),
+            boostRing: document.getElementById('boost-ring'),
+            boostBtn: document.getElementById('btn-nitro'),
+            boostBtnText: document.getElementById('boost-btn-text'),
+            speed: document.getElementById('hud-speed'),
+            nitro: document.getElementById('hud-nitro'),
+            hitFlash: document.getElementById('hit-flash'),
+            speedVig: document.getElementById('speed-vignette'),
+            endEmoji: document.getElementById('end-emoji'),
+            endTitle: document.getElementById('end-title'),
+            endSub: document.getElementById('end-subtitle'),
+            endDist: document.getElementById('end-dist'),
+            endPos: document.getElementById('end-pos'),
+            endLives: document.getElementById('end-lives'),
+            musicBtn: document.getElementById('music-btn'),
+            musicLabel: document.getElementById('music-label'),
+            muteBtn: document.getElementById('mute-btn'),
+            iconOn: document.getElementById('icon-sound-on'),
+            iconOff: document.getElementById('icon-sound-off')
+        };
+
+        document.querySelectorAll('#mode-grid button').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('#mode-grid button').forEach(b => b.classList.remove('selected'));
+                btn.classList.add('selected');
+                selectedMode = btn.dataset.mode;
+            });
+        });
+        document.querySelectorAll('#car-grid button').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('#car-grid button').forEach(b => b.classList.remove('selected'));
+                btn.classList.add('selected');
+                selectedCarType = btn.dataset.car;
+                rebuildPlayerCar();
+            });
+        });
+
+        // Copy Room Code
+        document.getElementById('copy-room-btn').addEventListener('click', () => {
+            const text = ui.waitRoomCode.textContent;
+            const ta = document.createElement('textarea');
+            ta.value = text; document.body.appendChild(ta); ta.select();
+            try { document.execCommand('copy'); ui.copyFeedback.textContent = 'کۆدی ژوور کۆپی کرا!'; } catch (e) {}
+            document.body.removeChild(ta);
+            setTimeout(() => ui.copyFeedback.textContent = '', 2000);
+        });
+
+        // Copy Direct Invite Link (?room=CODE&mode=MODE)
+        document.getElementById('copy-link-btn').addEventListener('click', () => {
+            const code = ui.waitRoomCode.textContent.trim();
+            const url = new URL(window.location.href);
+            url.searchParams.set('room', code);
+            url.searchParams.set('mode', selectedMode);
+            const ta = document.createElement('textarea');
+            ta.value = url.toString(); document.body.appendChild(ta); ta.select();
+            try { document.execCommand('copy'); ui.copyFeedback.textContent = 'لینکی بانگهێشتکردن کۆپی کرا! بۆ هاوڕێکەتی بنێرە.'; } catch (e) {}
+            document.body.removeChild(ta);
+            setTimeout(() => ui.copyFeedback.textContent = '', 2500);
+        });
+        document.getElementById('cancel-wait-btn').addEventListener('click', () => {
+            leaveOnlineRoom();
+            gameState = 'MENU';
+            ui.waiting.classList.add('hidden');
+            ui.menu.classList.remove('hidden');
+        });
+        document.getElementById('play-btn').addEventListener('click', () => {
+            joinOrCreateOnlineRoom();
+        });
+        document.getElementById('open-friends-btn').addEventListener('click', () => {
+            renderFriendsUI();
+            ui.friendsScreen.classList.remove('hidden');
+        });
+        document.getElementById('close-friends-btn').addEventListener('click', () => {
+            ui.friendsScreen.classList.add('hidden');
+        });
+        // Auth Modal Events
+        function setAuthMode(mode) {
+            authMode = mode;
+            ui.authError.textContent = '';
+            if (mode === 'signup') {
+                ui.authModalTitle.innerHTML = '<span>👤</span> خۆتۆمارکردن (Sign Up)';
+                ui.authNameWrap.classList.remove('hidden');
+                ui.authSubmitBtn.textContent = 'دروستکردنی هەژمار';
+                ui.tabSignup.className = 'flex-1 py-2 rounded-xl text-xs sm:text-sm font-black bg-emerald-500/30 text-emerald-200 border border-emerald-400/40 cursor-pointer';
+                ui.tabLogin.className = 'flex-1 py-2 rounded-xl text-xs sm:text-sm font-bold text-white/70 cursor-pointer';
+            } else {
+                ui.authModalTitle.innerHTML = '<span>👤</span> چوونەژوورەوە (Login)';
+                ui.authNameWrap.classList.add('hidden');
+                ui.authSubmitBtn.textContent = 'چوونەژوورەوە';
+                ui.tabLogin.className = 'flex-1 py-2 rounded-xl text-xs sm:text-sm font-black bg-emerald-500/30 text-emerald-200 border border-emerald-400/40 cursor-pointer';
+                ui.tabSignup.className = 'flex-1 py-2 rounded-xl text-xs sm:text-sm font-bold text-white/70 cursor-pointer';
+            }
+        }
+        document.getElementById('open-auth-btn').addEventListener('click', () => {
+            setAuthMode('login');
+            ui.authScreen.classList.remove('hidden');
+        });
+        document.getElementById('close-auth-btn').addEventListener('click', () => ui.authScreen.classList.add('hidden'));
+        ui.tabLogin.addEventListener('click', () => setAuthMode('login'));
+        ui.tabSignup.addEventListener('click', () => setAuthMode('signup'));
+        document.getElementById('auth-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const email = ui.authEmail.value.trim();
+            const password = ui.authPassword.value;
+            const name = ui.authName.value.trim() || email.split('@')[0];
+            ui.authError.textContent = '';
+            try {
+                if (onlineEnabled && auth) {
+                    if (authMode === 'signup') {
+                        const res = await createUserWithEmailAndPassword(auth, email, password);
+                        currentUser = res.user;
+                        playerStats.name = name;
+                    } else {
+                        const res = await signInWithEmailAndPassword(auth, email, password);
+                        currentUser = res.user;
+                    }
+                    await loadPlayerStats();
+                } else {
+                    // Offline/local account fallback
+                    playerStats.name = authMode === 'signup' ? name : (localStorage.getItem('erbil_account_name') || email.split('@')[0]);
+                    localStorage.setItem('erbil_account_email', email);
+                    localStorage.setItem('erbil_account_name', playerStats.name);
+                }
+                localStorage.setItem('erbil_player_stats', JSON.stringify(playerStats));
+                updateProfileUI();
+                ui.authScreen.classList.add('hidden');
+            } catch (err) {
+                ui.authError.textContent = 'ئیمەیڵ یان وشەی نهێنی هەڵەیە، یان ئەم ئیمەیڵە پێشتر تۆمارکراوە.';
+            }
+        });
+        document.getElementById('google-login-btn').addEventListener('click', async () => {
+            ui.authError.textContent = '';
+            try {
+                if (onlineEnabled && auth) {
+                    const provider = new GoogleAuthProvider();
+                    const res = await signInWithPopup(auth, provider);
+                    currentUser = res.user;
+                    playerStats.name = res.user.displayName || (res.user.email ? res.user.email.split('@')[0] : 'یاریکەر');
+                    localStorage.setItem('erbil_account_email', res.user.email || '');
+                    localStorage.setItem('erbil_account_name', playerStats.name);
+                    await loadPlayerStats();
+                    ui.authScreen.classList.add('hidden');
+                } else {
+                    ui.authError.textContent = 'بۆ چوونەژوورەوەی ڕاستەقینە بە Gmail، دەبێت Firebase و Google Sign-In چالاک بکرێت.';
+                }
+            } catch (err) {
+                ui.authError.textContent = 'نەتوانرا بە Gmail بچیتە ژوورەوە؛ دڵنیابە پۆپئەپ بلۆک نەکراوە.';
+            }
+        });
+        document.getElementById('logout-btn').addEventListener('click', async () => {
+            if (onlineEnabled && auth) {
+                try { await signOut(auth); await signInAnonymously(auth); currentUser = auth.currentUser; } catch (e) {}
+            }
+            localStorage.removeItem('erbil_account_email');
+            updateProfileUI();
+        });
+        // Top Leaderboard Modal Events
+        document.getElementById('open-top-btn').addEventListener('click', openLeaderboard);
+        document.getElementById('close-top-btn').addEventListener('click', () => ui.topScreen.classList.add('hidden'));
+        document.getElementById('wait-add-friend-shortcut').addEventListener('click', () => {
+            renderFriendsUI();
+            ui.friendsScreen.classList.remove('hidden');
+        });
+        document.getElementById('copy-my-code-btn').addEventListener('click', () => {
+            const ta = document.createElement('textarea');
+            ta.value = myFriendCode; document.body.appendChild(ta); ta.select();
+            try { document.execCommand('copy'); ui.friendMsg.textContent = 'کۆدەکەت کۆپی کرا!'; } catch (e) {}
+            document.body.removeChild(ta);
+            setTimeout(() => { ui.friendMsg.textContent = ''; }, 2000);
+        });
+        document.getElementById('add-friend-btn').addEventListener('click', () => {
+            addFriendByCode(ui.addFriendInput.value);
+        });
+        document.getElementById('add-friend-input').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') addFriendByCode(ui.addFriendInput.value);
+        });
+        document.getElementById('accept-invite-btn').addEventListener('click', async () => {
+            ui.inviteToast.classList.add('hidden');
+            if (!pendingInvite) return;
+            selectedMode = pendingInvite.mode || '1v1';
+            document.querySelectorAll('#mode-grid button').forEach(b => {
+                b.classList.toggle('selected', b.dataset.mode === selectedMode);
+            });
+            ui.roomInput.value = pendingInvite.roomId;
+            if (onlineEnabled && db) {
+                try { await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'invites', myFriendCode)); } catch (e) {}
+            }
+            joinOrCreateOnlineRoom();
+            pendingInvite = null;
+        });
+        document.getElementById('decline-invite-btn').addEventListener('click', async () => {
+            ui.inviteToast.classList.add('hidden');
+            if (onlineEnabled && db) {
+                try { await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'invites', myFriendCode)); } catch (e) {}
+            }
+            pendingInvite = null;
+        });
+        document.getElementById('play-bots-btn').addEventListener('click', () => {
+            leaveOnlineRoom();
+            startGame(false);
+        });
+        document.getElementById('restart-btn').addEventListener('click', () => {
+            if (isOnlineMatch) { leaveOnlineRoom(); joinOrCreateOnlineRoom(); }
+            else startGame(false);
+        });
+        document.getElementById('menu-btn').addEventListener('click', () => {
+            leaveOnlineRoom();
+            gameState = 'MENU';
+            sound.updateEngine(0, false, false);
+            ui.end.classList.add('hidden');
+            ui.hud.classList.add('hidden');
+            ui.menu.classList.remove('hidden');
+        });
+        ui.musicBtn.addEventListener('click', () => {
+            nextKurdishTrack();
+        });
+
+        ui.muteBtn.addEventListener('click', () => {
+            sound.init();
+            const m = !sound.muted;
+            sound.setMuted(m);
+            ui.iconOn.classList.toggle('hidden', m);
+            ui.iconOff.classList.toggle('hidden', !m);
+        });
+
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'ArrowLeft' || e.code === 'KeyA') input.left = true;
+            if (e.code === 'ArrowRight' || e.code === 'KeyD') input.right = true;
+            if (e.code === 'ArrowDown' || e.code === 'KeyS') input.brake = true;
+            if (e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+                if (gameState === 'PLAYING') { e.preventDefault(); triggerBoost(); }
+            }
+        });
+        window.addEventListener('keyup', (e) => {
+            if (e.code === 'ArrowLeft' || e.code === 'KeyA') input.left = false;
+            if (e.code === 'ArrowRight' || e.code === 'KeyD') input.right = false;
+            if (e.code === 'ArrowDown' || e.code === 'KeyS') input.brake = false;
+        });
+
+        function bindBtn(id, key) {
+            const el = document.getElementById(id);
+            const on = (e) => { e.preventDefault(); input[key] = true; el.classList.add('active'); };
+            const off = (e) => { e.preventDefault(); input[key] = false; el.classList.remove('active'); };
+            el.addEventListener('touchstart', on, { passive: false });
+            el.addEventListener('touchend', off, { passive: false });
+            el.addEventListener('touchcancel', off, { passive: false });
+            el.addEventListener('mousedown', on);
+            el.addEventListener('mouseup', off);
+            el.addEventListener('mouseleave', off);
+        }
+        bindBtn('btn-left', 'left');
+        bindBtn('btn-right', 'right');
+        bindBtn('btn-brake', 'brake');
+
+        const nitroBtn = document.getElementById('btn-nitro');
+        nitroBtn.addEventListener('touchstart', (e) => { e.preventDefault(); triggerBoost(); }, { passive: false });
+        nitroBtn.addEventListener('mousedown', (e) => { e.preventDefault(); triggerBoost(); });
+
+        // ---------- 8. GAMEPLAY HELPERS ----------
+        function updateHeartsUI() {
+            let html = '';
+            for (let i = 0; i < 3; i++) {
+                html += i < lives ? '<span>❤️</span>' : '<span style="opacity:0.25;">🖤</span>';
+            }
+            ui.hearts.innerHTML = html;
+        }
+
+        function triggerBoost() {
+            if (gameState !== 'PLAYING') return;
+            if (boostActiveTimer <= 0 && boostCooldownTimer <= 0) {
+                boostActiveTimer = BOOST_DURATION;
+            }
+        }
+
+        function spawnTraffic() {
+            const types = ['hilux', 'landcruiser', 'corolla', 'bmw'];
+            const colors = [0xef4444, 0x3b82f6, 0x10b981, 0xf59e0b, 0x64748b, 0xf8fafc, 0x1e293b];
+            const type = types[Math.floor(Math.random() * types.length)];
+            const color = colors[Math.floor(Math.random() * colors.length)];
+            const lane = LANE_X[Math.floor(Math.random() * LANE_X.length)];
+            const car = buildCarMesh(type, color);
+            car.position.set(lane, 0, -210);
+            car.userData.speed = 24 + Math.random() * 16;
+            scene.add(car);
+            trafficCars.push(car);
+        }
+
+        function triggerHit() {
+            if (invincTimer > 0) return;
+            sound.playCrash();
+            lives = Math.max(0, lives - 1);
+            updateHeartsUI();
+            invincTimer = 1.6;
+            shakeTimer = 0.45;
+            playerSpeed = Math.max(18, playerSpeed * 0.45);
+            ui.hitFlash.classList.add('show');
+            setTimeout(() => ui.hitFlash.classList.remove('show'), 220);
+            if (lives <= 0) {
+                endGame(false, '٣ جار خۆت کێشا بە سەیارەکاندا! دووبارە هەوڵ بدەرەوە.');
+            }
+        }
+
+        function getPlayerPositionIndex() {
+            let ahead = 0;
+            if (isOnlineMatch) {
+                for (const [, entry] of remoteMeshes) {
+                    if (entry.dist > playerDist) ahead++;
+                }
+            }
+            for (const r of racers) {
+                if (r.dist > playerDist) ahead++;
+            }
+            return ahead;
+        }
+
+        function startGame(online = false, pMap = null) {
+            sound.init();
+            isOnlineMatch = online;
+            gameState = 'PLAYING';
+            lives = 3;
+            invincTimer = 0;
+            shakeTimer = 0;
+            playerDist = 0;
+            playerSpeed = 20;
+            playerX = 0;
+            playerTilt = 0;
+            boostActiveTimer = 0;
+            boostCooldownTimer = 0;
+
+            for (const t of trafficCars) scene.remove(t);
+            trafficCars = [];
+            for (const r of racers) if (r.mesh) scene.remove(r.mesh);
+            racers = [];
+            trafficTimer = 0.6;
+
+            if (online && pMap) {
+                syncRemotePlayers(pMap);
+            } else {
+                const count = getRequiredPlayers(selectedMode) - 1;
+                for (let i = 0; i < count; i++) {
+                    racers.push({ dist: 0, speed: 55 + Math.random() * 14, mesh: null });
+                }
+            }
+
+            updateHeartsUI();
+            ui.mode.textContent = selectedMode;
+            ui.menu.classList.add('hidden');
+            ui.waiting.classList.add('hidden');
+            ui.end.classList.add('hidden');
+            ui.hud.classList.remove('hidden');
+            startKurdishRadio();
+        }
+
+        function endGame(won, subtitle) {
+            gameState = 'ENDED';
+            sound.updateEngine(0, false, false);
+            if (won) sound.playWin();
+            else sound.playLose();
+
+            ui.endEmoji.textContent = won ? '🏆' : '💔';
+            ui.endTitle.textContent = won ? 'بردتەوە!' : 'دۆڕایت!';
+            ui.endTitle.className = won
+                ? 'text-3xl sm:text-4xl font-black text-amber-300 mb-2'
+                : 'text-3xl sm:text-4xl font-black text-rose-400 mb-2';
+            ui.endSub.textContent = subtitle;
+            ui.endDist.textContent = `${Math.floor(playerDist).toLocaleString()} م`;
+            ui.endPos.textContent = KURDISH_ORD[Math.min(getPlayerPositionIndex(), 5)];
+            ui.endLives.textContent = lives.toString();
+
+            ui.hud.classList.add('hidden');
+            ui.end.classList.remove('hidden');
+            savePlayerStats(won, playerDist);
+        }
+
+        document.addEventListener('gesturestart', (e) => e.preventDefault());
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // ---------- 11. MAIN 60FPS GAME LOOP ----------
+        let lastTime = performance.now();
+
+        function scrollWorld(currSpeed, dt) {
+            for (const d of laneDashes) {
+                d.position.z += currSpeed * dt;
+                if (d.position.z > 20) d.position.z -= 250;
+            }
+            for (const p of roadsideProps) {
+                p.position.z += currSpeed * dt;
+                if (p.position.z > 20) p.position.z -= 240;
+            }
+            asphaltTex.offset.y -= currSpeed * dt * 0.068;
+        }
+
+        function animate(now) {
+            requestAnimationFrame(animate);
+            const dt = Math.min((now - lastTime) / 1000, 0.05);
+            lastTime = now;
+
+            if (gameState !== 'PLAYING') {
+                scrollWorld(18, dt);
+                playerCar.position.x = Math.sin(now * 0.0009) * 1.5;
+                playerCar.rotation.z = Math.cos(now * 0.0009) * 0.025;
+                renderer.render(scene, camera);
+                return;
+            }
+
+            // 4-Second Boost State Machine
+            let isBoosting = false;
+            if (boostActiveTimer > 0) {
+                boostActiveTimer -= dt;
+                isBoosting = true;
+                if (boostActiveTimer <= 0) {
+                    boostActiveTimer = 0;
+                    boostCooldownTimer = BOOST_RECHARGE; // Start exact 4s recharge
+                }
+            } else if (boostCooldownTimer > 0) {
+                boostCooldownTimer = Math.max(0, boostCooldownTimer - dt);
+            }
+
+            // Update Boost Ring & Kurdish Label
+            if (isBoosting) {
+                const frac = boostActiveTimer / BOOST_DURATION;
+                ui.boostRing.style.strokeDashoffset = RING_CIRCUMFERENCE * (1 - frac);
+                ui.boostRing.style.stroke = '#f97316';
+                ui.boostBtn.classList.remove('ready', 'cooling');
+                ui.boostBtnText.textContent = 'توربۆ!';
+                ui.boostLabel.textContent = 'بووست چالاکە! 🔥';
+                ui.nitro.style.width = `${Math.round(frac * 100)}%`;
+                ui.speedVig.classList.add('show');
+            } else if (boostCooldownTimer > 0) {
+                const prog = 1 - boostCooldownTimer / BOOST_RECHARGE;
+                ui.boostRing.style.strokeDashoffset = RING_CIRCUMFERENCE * (1 - prog);
+                ui.boostRing.style.stroke = '#fbbf24';
+                ui.boostBtn.classList.remove('ready');
+                ui.boostBtn.classList.add('cooling');
+                ui.boostBtnText.textContent = `${boostCooldownTimer.toFixed(1)}s`;
+                ui.boostLabel.textContent = `پڕبوونەوەی بووست: ${boostCooldownTimer.toFixed(1)} چرکە`;
+                ui.nitro.style.width = `${Math.round(prog * 100)}%`;
+                ui.speedVig.classList.remove('show');
+            } else {
+                ui.boostRing.style.strokeDashoffset = 0;
+                ui.boostRing.style.stroke = '#38bdf8';
+                ui.boostBtn.classList.add('ready');
+                ui.boostBtn.classList.remove('cooling');
+                ui.boostBtnText.textContent = 'بووست';
+                ui.boostLabel.textContent = 'بووست ئامادەیە! ⚡';
+                ui.nitro.style.width = '100%';
+                ui.speedVig.classList.remove('show');
+            }
+
+            // Dramatic FOV Warp on Boost
+            const targetFov = isBoosting ? 74 : 62;
+            camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 8);
+            camera.updateProjectionMatrix();
+
+            // Speed & Steering
+            const spec = CAR_SPECS[selectedCarType];
+            let targetSpeed = isBoosting ? spec.topSpeed * 1.44 : spec.topSpeed;
+            if (input.brake && !isBoosting) targetSpeed = 22;
+            playerSpeed += (targetSpeed - playerSpeed) * Math.min(1, dt * (input.brake ? 4.5 : 2.1));
+            playerDist += playerSpeed * dt;
+
+            for (const f of playerCar.userData.flames) {
+                f.visible = isBoosting;
+                if (isBoosting) {
+                    f.scale.setScalar(0.85 + Math.random() * 0.45);
+                    f.material.color.setHex(Math.random() > 0.4 ? 0x38bdf8 : 0xf97316);
+                }
+            }
+
+            const steerRate = 13.8;
+            if (input.left) playerX -= steerRate * dt;
+            if (input.right) playerX += steerRate * dt;
+            playerX = Math.max(-ROAD_WIDTH / 2 + 1.35, Math.min(ROAD_WIDTH / 2 - 1.35, playerX));
+
+            playerTilt += (((input.left ? 1 : input.right ? -1 : 0) * 0.09) - playerTilt) * Math.min(1, dt * 10);
+            playerCar.position.x = playerX;
+            playerCar.rotation.z = playerTilt;
+            for (const w of playerCar.userData.wheels) w.rotation.x -= playerSpeed * dt * 0.48;
+
+            if (invincTimer > 0) {
+                invincTimer -= dt;
+                playerCar.visible = Math.floor(invincTimer * 14) % 2 === 0;
+            } else {
+                playerCar.visible = true;
+            }
+
+            // Camera shake
+            let sx = 0, sy = 0;
+            if (shakeTimer > 0) {
+                shakeTimer -= dt;
+                sx = (Math.random() - 0.5) * 0.55;
+                sy = (Math.random() - 0.5) * 0.4;
+            } else if (isBoosting) {
+                sx = (Math.random() - 0.5) * 0.08;
+                sy = (Math.random() - 0.5) * 0.06;
+            }
+            camera.position.x += (playerX * 0.38 - camera.position.x) * Math.min(1, dt * 6) + sx;
+            camera.position.y = 4.5 + sy;
+
+            scrollWorld(playerSpeed, dt);
+
+            const distLeft = FINISH_DISTANCE - playerDist;
+            if (distLeft < 240 && distLeft > -40) {
+                finishGate.visible = true;
+                finishGate.position.z = 2 - distLeft;
+            } else {
+                finishGate.visible = false;
+            }
+
+            // Show overhead km signs (1km ... 9km) as the player approaches each 1,000m mark
+            for (const marker of kmMarkers) {
+                const mLeft = marker.userData.distance - playerDist;
+                if (mLeft < 220 && mLeft > -25) {
+                    marker.visible = true;
+                    marker.position.z = 2 - mLeft;
+                } else {
+                    marker.visible = false;
+                }
+            }
+
+            // Traffic
+            trafficTimer -= dt;
+            if (trafficTimer <= 0) { spawnTraffic(); trafficTimer = 0.85 + Math.random() * 0.7; }
+            for (let i = trafficCars.length - 1; i >= 0; i--) {
+                const t = trafficCars[i];
+                t.position.z += (playerSpeed - t.userData.speed) * dt;
+                for (const w of t.userData.wheels) w.rotation.x -= t.userData.speed * dt * 0.42;
+                if (Math.abs(t.position.x - playerX) < 1.65 && Math.abs(t.position.z - 2) < 3.6) {
+                    scene.remove(t); trafficCars.splice(i, 1); triggerHit();
+                    if (gameState !== 'PLAYING') return;
+                    continue;
+                }
+                if (t.position.z > 20 || t.position.z < -260) { scene.remove(t); trafficCars.splice(i, 1); }
+            }
+
+            // Finish Line
+            if (playerDist >= FINISH_DISTANCE) {
+                const won = getPlayerPositionIndex() === 0;
+                endGame(won, won ? 'پێش ڕکابەرەکانت گەیشتیتە هێڵی کۆتایی!' : 'ڕکابەرەکەت پێش تۆ گەیشتە هێڵی کۆتایی.');
+                return;
+            }
+            const pctVal = Math.min(100, Math.round((playerDist / FINISH_DISTANCE) * 100));
+            ui.pos.textContent = KURDISH_ORD[Math.min(getPlayerPositionIndex(), 5)];
+            ui.dist.textContent = Math.floor(playerDist).toLocaleString();
+            ui.pct.textContent = `(${pctVal}%)`;
+            ui.progress.style.width = `${pctVal}%`;
+            ui.speed.textContent = Math.round(playerSpeed * 2.8);
+
+            sound.updateEngine(playerSpeed / (spec.topSpeed * 1.44), isBoosting, true);
+            renderer.render(scene, camera);
+        }
+
+        window.onload = function () {
+            lastTime = performance.now();
+            renderFriendsUI();
+            loadPlayerStats();
+            requestAnimationFrame(animate);
+
+            // Auto-fill and join if opened via ?room=CODE&mode=MODE link
+            const params = new URLSearchParams(window.location.search);
+            const roomParam = params.get('room');
+            const modeParam = params.get('mode');
+            if (modeParam && ['1v1', '2v2', '3v3'].includes(modeParam)) {
+                selectedMode = modeParam;
+                document.querySelectorAll('#mode-grid button').forEach(b => {
+                    b.classList.toggle('selected', b.dataset.mode === modeParam);
+                });
+            }
+            if (roomParam) {
+                ui.roomInput.value = roomParam.trim().toUpperCase();
+                setTimeout(() => {
+                    joinOrCreateOnlineRoom();
+                }, 400);
+            }
+        };
+    </script>
+</body>
+</html>
